@@ -1,0 +1,38 @@
+# Genera OpticaMedicion.xcodeproj en una Mac con:  xcodegen generate
+name: OpticaMedicion
+options:
+  bundleIdPrefix: com.proyectooptica   # cambiar por el identificador de la organización
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  MedicionCore:
+    path: MedicionCore
+targets:
+  OpticaApp:
+    type: application
+    platform: iOS
+    sources:
+      - OpticaApp
+    dependencies:
+      - package: MedicionCore
+    info:
+      path: OpticaApp/Info.plist
+      properties:
+        CFBundleDisplayName: Medición Óptica
+        NSCameraUsageDescription: Se usa la cámara frontal TrueDepth para medir los parámetros ópticos del cliente.
+        NSMotionUsageDescription: Se usa la inclinación del iPad para calcular el ángulo pantoscópico.
+        UIRequiredDeviceCapabilities: [arkit]
+        UIRequiresFullScreen: true
+        UILaunchScreen: {}
+        # Horizontal para la foto de lejos y vertical para la de cerca (el cliente sostiene el iPad para leer).
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+# Las pruebas del núcleo se ejecutan con `swift test` dentro de MedicionCore/.

@@ -1,0 +1,16 @@
+# Xcode (el proyecto se genera con XcodeGen desde project.yml)
+*.xcodeproj/
+*.xcworkspace/
+OpticaApp/Info.plist
+DerivedData/
+xcuserdata/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Sistema
+.DS_Store
+Thumbs.db
+~$*

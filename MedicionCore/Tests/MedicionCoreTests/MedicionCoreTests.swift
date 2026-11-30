@@ -1,0 +1,249 @@
+import XCTest
+@testable import MedicionCore
+
+final class CalculadoraMedicionTests: XCTestCase {
+
+    /// Escala de prueba: 500 mm de profundidad / 1000 px de focal = 0,5 mm por píxel.
+    let k = 0.5
+
+    /// Construye marcas con DNP, alturas y montura dadas en mm, a escala `escala`.
+    func marcas(dnp: ParOjos, altura: ParOjos, a: Double = 53.7, b: Double = 37.2, puente: Double = 17.6,
+                escala: Double) -> MarcasImagen {
+        let px = { (mm: Double) in mm / escala }
+        let centro = 1000.0
+        let yPupila = 500.0
+        let nasalD = centro - px(puente) / 2
+        let nasalI = centro + px(puente) / 2
+        let inferiorD = yPupila + px(altura.derecho)
+        let inferiorI = yPupila + px(altura.izquierdo)
+        return MarcasImagen(
+            pupilaDerecha: Punto(x: centro - px(dnp.derecho), y: yPupila),
+            pupilaIzquierda: Punto(x: centro + px(dnp.izquierdo), y: yPupila),
+            aroDerecho: Aro(nasalX: nasalD, temporalX: nasalD - px(a), superiorY: inferiorD - px(b), inferiorY: inferiorD),
+            aroIzquierdo: Aro(nasalX: nasalI, temporalX: nasalI + px(a), superiorY: inferiorI - px(b), inferiorY: inferiorI))
+    }
+
+    /// Foto de lejos que reproduce la captura IMG_2383 de la app actual.
+    func fotoLejos() -> EntradaFoto {
+        EntradaFoto(marcas: marcas(dnp: ParOjos(derecho: 29.4, izquierdo: 30.9),
+                                   altura: ParOjos(derecho: 22.9, izquierdo: 23.3), escala: k),
+                    sensor: DatosSensor(mmPorPx: k, profundidadPlanoMM: 500))
+    }
+
+    /// Foto de cerca de la misma captura: DNP de cerca 28,3 / 29,4, altura 17,6, lectura a 36,5 cm.
+    func fotoCerca() -> EntradaFoto {
+        let escala = 365.0 / 1000
+        return EntradaFoto(marcas: marcas(dnp: ParOjos(derecho: 28.3, izquierdo: 29.4),
+                                          altura: ParOjos(ambos: 17.6), escala: escala),
+                           sensor: DatosSensor(mmPorPx: escala, profundidadPlanoMM: 365))
+    }
+
+    func sinRotacion() -> ParametrosMedicion {
+        var p = ParametrosMedicion()
+        p.corregirRotacionCabeza = false
+        return p
+    }
+
+    func testReproduceLosValoresDeLejos() throws {
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: nil, parametros: sinRotacion()))
+        XCTAssertEqual(try XCTUnwrap(r.dnpLejos).derecho, 29.4, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.dnpLejos).izquierdo, 30.9, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.distanciaTotal), 60.3, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.alturaLejos).derecho, 22.9, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.alturaLejos).izquierdo, 23.3, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.a, 53.7, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.b, 37.2, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.puente, 17.6, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.ed, hypot(53.7, 37.2), accuracy: 1e-9)
+    }
+
+    func testProgresivoConFotoDeCercaReproduceLaCaptura() throws {
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: fotoCerca(), parametros: sinRotacion()))
+        XCTAssertTrue(r.cercaMedida)
+        XCTAssertEqual(try XCTUnwrap(r.dnpCerca).derecho, 28.3, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.dnpCerca).izquierdo, 29.4, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.inset).derecho, 1.1, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.inset).izquierdo, 1.5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.alturaCerca).derecho, 17.6, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.distanciaLecturaCM), 36.5, accuracy: 1e-9)
+        // La montura sale de la foto de lejos.
+        XCTAssertEqual(r.montura.a, 53.7, accuracy: 1e-9)
+    }
+
+    func testSoloCercaNoTieneValoresDeLejosNiInset() throws {
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: nil, cerca: fotoCerca(), parametros: sinRotacion()))
+        XCTAssertNil(r.dnpLejos)
+        XCTAssertNil(r.distanciaTotal)
+        XCTAssertNil(r.inset)
+        XCTAssertNil(r.anguloPantoscopico)
+        XCTAssertEqual(try XCTUnwrap(r.dnpCerca).derecho, 28.3, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.a, 53.7, accuracy: 1e-9)
+    }
+
+    func testSinFotosDevuelveNil() {
+        XCTAssertNil(CalculadoraMedicion.calcular(lejos: nil, cerca: nil, parametros: ParametrosMedicion()))
+    }
+
+    func testCercaEstimadaSinFotoDeCerca() throws {
+        let p = ParametrosMedicion()   // progresivo por defecto
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: nil, parametros: p))
+        XCTAssertFalse(r.cercaMedida)
+        let dnp = try XCTUnwrap(r.dnpLejos), inset = try XCTUnwrap(r.inset), cerca = try XCTUnwrap(r.dnpCerca)
+        for ojo in Ojo.allCases {
+            XCTAssertEqual(cerca[ojo], dnp[ojo] - inset[ojo], accuracy: 1e-9)
+            XCTAssertGreaterThan(inset[ojo], 0)
+        }
+        XCTAssertEqual(try XCTUnwrap(r.alturaCerca).derecho, 22.9 - p.corredorMM, accuracy: 1e-9)
+        XCTAssertEqual(r.distanciaLecturaCM, p.distanciaLecturaCM)
+    }
+
+    func testMonofocalSinFotoDeCercaNoEstimaCerca() throws {
+        var p = sinRotacion()
+        p.tipoLente = .monofocal
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: nil, parametros: p))
+        XCTAssertNil(r.dnpCerca)
+        XCTAssertNil(r.inset)
+    }
+
+    func testFormulaInset() {
+        XCTAssertEqual(Geometria.inset(dnp: 30, distanciaCRO: 25, distanciaLecturaMM: 400), 30 * 25 / 425.0, accuracy: 1e-12)
+        XCTAssertEqual(Geometria.inset(dnp: 30, distanciaCRO: 0, distanciaLecturaMM: 0), 0)
+    }
+
+    func testCorreccionDeRotacionInvierteLaProyeccion() {
+        let real = ParOjos(derecho: 31.2, izquierdo: 29.8)
+        let vista = Geometria.proyectarConRotacion(dnp: real, yawGrados: 4, profundidadPupilaMM: 15)
+        let corregida = Geometria.corregirRotacion(dnpProyectada: vista, yawGrados: 4, profundidadPupilaMM: 15)
+        XCTAssertEqual(corregida.derecho, real.derecho, accuracy: 1e-9)
+        XCTAssertEqual(corregida.izquierdo, real.izquierdo, accuracy: 1e-9)
+        // La distancia total solo se acorta por el coseno; el desplazamiento de las pupilas se compensa.
+        XCTAssertEqual(vista.suma, real.suma * cos(Geometria.radianes(4)), accuracy: 1e-9)
+    }
+
+    func testEnCercaLaRotacionSoloCorrigeElEscorzo() throws {
+        var cerca = fotoCerca()
+        cerca.sensor.yawCabezaGrados = 10
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: nil, cerca: cerca, parametros: ParametrosMedicion()))
+        let c = cos(Geometria.radianes(10))
+        XCTAssertEqual(try XCTUnwrap(r.dnpCerca).derecho, 28.3 / c, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.dnpCerca).izquierdo, 29.4 / c, accuracy: 1e-9)
+    }
+
+    func testAnguloPantoscopico() {
+        let inclinacion = Geometria.inclinacion(profundidadInicioMM: 500, profundidadFinMM: 505, separacionMM: 36)
+        XCTAssertEqual(inclinacion, Geometria.grados(atan2(5, 36)), accuracy: 1e-9)
+        // Marco vertical visto por una cámara que mira 5° hacia arriba: la inclinación medida es -5°.
+        XCTAssertEqual(Geometria.anguloPantoscopico(inclinacionMarcoGrados: -5, pitchCamaraGrados: 5), 0, accuracy: 1e-9)
+    }
+
+    func testVerticeDesdeCentroDeRotacion() {
+        let sensor = DatosSensor(mmPorPx: k, ercMedidoMM: ParOjos(ambos: 23.5))
+        XCTAssertEqual(CalculadoraMedicion.distanciaVertice(sensor: sensor, parametros: ParametrosMedicion()), 10, accuracy: 1e-9)
+        var manual = ParametrosMedicion()
+        manual.distanciaVerticeManualMM = 14
+        XCTAssertEqual(CalculadoraMedicion.distanciaVertice(sensor: sensor, parametros: manual), 14)
+        XCTAssertEqual(CalculadoraMedicion.distanciaVertice(sensor: DatosSensor(mmPorPx: k), parametros: ParametrosMedicion()),
+                       ConstantesOpticas.verticePorDefectoMM)
+    }
+
+    func testReflejoCornealSeUsaSoloSiSePide() throws {
+        var lejos = fotoLejos()
+        lejos.marcas.reflejoDerecho = Punto(x: lejos.marcas.pupilaDerecha.x, y: lejos.marcas.pupilaDerecha.y - 2)
+        var p = sinRotacion()
+        let sin = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: p))
+        p.usarReflejoCorneal = true
+        let con = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: p))
+        XCTAssertEqual(try XCTUnwrap(con.alturaLejos).derecho - (try XCTUnwrap(sin.alturaLejos).derecho), 2 * k, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(con.alturaLejos).izquierdo, try XCTUnwrap(sin.alturaLejos).izquierdo, accuracy: 1e-9)
+    }
+
+    func testEstimacionInicialCentraElPuente() {
+        let m = MarcasImagen.estimacionInicial(pupilaDerecha: Punto(x: 900, y: 500),
+                                               pupilaIzquierda: Punto(x: 1020, y: 500), mmPorPx: k)
+        XCTAssertEqual(m.centroPuenteX, 960, accuracy: 1e-9)
+        XCTAssertEqual(abs(m.aroIzquierdo.nasalX - m.aroDerecho.nasalX) * k, 18, accuracy: 1e-9)
+        XCTAssertLessThan(m.aroDerecho.temporalX, m.aroDerecho.nasalX)
+        XCTAssertGreaterThan(m.aroIzquierdo.temporalX, m.aroIzquierdo.nasalX)
+    }
+
+    func testIntercambiarOjos() {
+        var m = fotoLejos().marcas
+        let original = m
+        m.intercambiarOjos()
+        XCTAssertEqual(m.pupilaDerecha, original.pupilaIzquierda)
+        XCTAssertEqual(m.aroIzquierdo, original.aroDerecho)
+    }
+
+    func testPuntoCercaSobreLaFotoDeLejos() throws {
+        let lejos = fotoLejos()
+        let p = sinRotacion()
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: fotoCerca(), parametros: p))
+        let punto = try XCTUnwrap(CalculadoraMedicion.puntoCerca(.derecho, marcasLejos: lejos.marcas, resultado: r,
+                                                                  parametros: p, mmPorPx: k))
+        // El ojo derecho está a la izquierda de la imagen: nasal = +x.
+        XCTAssertEqual(punto.x - lejos.marcas.pupilaDerecha.x, 1.1 / k, accuracy: 1e-9)
+        XCTAssertEqual(lejos.marcas.aroDerecho.inferiorY - punto.y, 17.6 / k, accuracy: 1e-9)
+    }
+
+    func testTiposDeSesion() {
+        XCTAssertEqual(TipoSesion.progresivo.fotos, [.lejos, .cerca])
+        XCTAssertEqual(TipoSesion.cerca.fotos, [.cerca])
+        XCTAssertEqual(TipoSesion.progresivo.tipoLentePorDefecto, .progresivo)
+    }
+}
+
+final class ValidadorCapturaTests: XCTestCase {
+    func testCapturaCorrecta() {
+        XCTAssertEqual(ValidadorCaptura.validar(EstadoCaptura(distanciaMM: 500, yawGrados: 1, pitchGrados: 2, intensidadLuz: 1000)), [])
+    }
+
+    func testAvisos() {
+        let avisos = ValidadorCaptura.validar(EstadoCaptura(distanciaMM: 300, yawGrados: 8, pitchGrados: 0, intensidadLuz: 200))
+        XCTAssertEqual(avisos, [.muyCerca(300), .cabezaGirada(8), .pocaLuz])
+    }
+
+    func testCercaToleraMenosDistanciaYMasInclinacion() {
+        let estado = EstadoCaptura(distanciaMM: 300, yawGrados: 0, pitchGrados: 20, intensidadLuz: 1000)
+        XCTAssertEqual(ValidadorCaptura.validar(estado, foto: .cerca), [])
+        XCTAssertEqual(ValidadorCaptura.validar(estado, foto: .lejos), [.muyCerca(300), .cabezaInclinada(20)])
+    }
+}
+
+final class AnalisisLuminanciaTests: XCTestCase {
+    /// Imagen gris (150) con una pupila oscura centrada en (50, 40) y un reflejo brillante en (53, 37).
+    func imagenOjo() -> ImagenGris {
+        let ancho = 100, alto = 80
+        var px = [UInt8](repeating: 150, count: ancho * alto)
+        for y in 0..<alto {
+            for x in 0..<ancho {
+                if hypot(Double(x - 50), Double(y - 40)) <= 6 { px[y * ancho + x] = 20 }
+                if hypot(Double(x - 53), Double(y - 37)) <= 1 { px[y * ancho + x] = 255 }
+            }
+        }
+        return ImagenGris(ancho: ancho, alto: alto, pixeles: px)
+    }
+
+    func testRefinarPupila() {
+        let p = AnalisisLuminancia.refinarPupila(en: imagenOjo(), cerca: Punto(x: 47, y: 43), radio: 10)
+        XCTAssertEqual(p.x, 50, accuracy: 1)
+        XCTAssertEqual(p.y, 40, accuracy: 1)
+    }
+
+    func testReflejoCorneal() {
+        let r = AnalisisLuminancia.reflejoCorneal(en: imagenOjo(), cerca: Punto(x: 50, y: 40), radio: 10)
+        XCTAssertNotNil(r)
+        XCTAssertEqual(r?.x ?? 0, 53, accuracy: 0.5)
+        XCTAssertEqual(r?.y ?? 0, 37, accuracy: 0.5)
+    }
+
+    func testSinReflejoDevuelveNil() {
+        let plana = ImagenGris(ancho: 20, alto: 20, pixeles: [UInt8](repeating: 100, count: 400))
+        XCTAssertNil(AnalisisLuminancia.reflejoCorneal(en: plana, cerca: Punto(x: 10, y: 10), radio: 5))
+    }
+
+    func testPuntoFueraDeLaImagenNoFalla() {
+        let plana = ImagenGris(ancho: 20, alto: 20, pixeles: [UInt8](repeating: 100, count: 400))
+        let p = Punto(x: 500, y: 500)
+        XCTAssertEqual(AnalisisLuminancia.refinarPupila(en: plana, cerca: p, radio: 5), p)
+    }
+}

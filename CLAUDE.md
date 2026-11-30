@@ -1,0 +1,94 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Idioma
+
+Responder siempre en español al usuario. Los identificadores de código, comandos y nombres técnicos se mantienen como están.
+
+## Estado del proyecto
+
+Prototipo de la app de medición para iPad (fase 2 del documento `Proyecto Optica medicion.docx`), todavía sin backend.
+`IMG_2383.PNG` e `IMG_2384.PNG` son capturas de la app de terceros que se quiere reemplazar y sirven de referencia
+funcional. No hay que copiar su marca ni sus textos.
+
+El equipo de destino es el iPad Pro 11" de 4.ª gen. (iPad14,3, chip M2) con cámara frontal TrueDepth.
+**El desarrollo se hace en Windows y todavía no hay Mac**: la app no se puede compilar aquí. Solo `MedicionCore`
+(Foundation puro) se puede probar fuera de Xcode.
+
+## Comandos
+
+```bash
+# Pruebas del núcleo de cálculo (macOS, o Windows/Linux con el toolchain de swift.org)
+cd MedicionCore && swift test
+swift test --filter CalculadoraMedicionTests/testProgresivoConFotoDeCercaReproduceLaCaptura   # una sola prueba
+
+# En la Mac: generar el proyecto de Xcode (no se versiona) y abrirlo
+xcodegen generate && open OpticaMedicion.xcodeproj
+```
+
+La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth.
+
+## Arquitectura
+
+- `MedicionCore/` es un paquete Swift **sin frameworks de Apple**. Contiene los modelos (`MarcasImagen`, `Aro`,
+  `ParOjos`, `ParametrosMedicion`, `DatosSensor`), las fórmulas (`Geometria`, `CalculadoraMedicion`), la validación
+  de captura y el análisis de luminancia (refinado de pupila y reflejo corneal). Toda lógica de medición nueva va
+  aquí, con pruebas.
+- `OpticaApp/` es la app SwiftUI solo para iPad, en horizontal y en vertical. Usa SwiftData para el
+  almacenamiento local.
+- **Sesiones** (`TipoSesion`): lejos, cerca o progresivo (lejos + cerca). Cada una define qué fotos (`TipoFoto`)
+  se toman y en qué orden:
+  - La foto de **lejos** se toma con el iPad en horizontal, a la altura de los ojos.
+  - La de **cerca** se toma con el iPad en vertical, sostenido por el cliente como para leer, mirando el punto
+    junto a la cámara.
+  - Con foto de cerca, la DNP y la altura de cerca se **miden**, el inset es DNP lejos − DNP cerca y la
+    distancia de lectura es la profundidad TrueDepth del plano de la montura.
+  - Sin foto de cerca, los valores de cerca se **estiman** desde la de lejos (inset geométrico y corredor),
+    salvo en monofocales.
+- El flujo es:
+  1. `CapturaView` recorre los pasos de la sesión y exige la orientación correcta en cada uno.
+  2. `CapturaController` usa ARKit (`ARFaceTrackingConfiguration`) y CoreMotion, valida la pose y la luz con
+     límites distintos para lejos y cerca, y copia el frame en un `CapturaCruda`.
+  3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
+     y genera las marcas iniciales. El resultado es un `FotoProcesada` (imagen + `CapturaMedicion`).
+  4. `SesionMedicion` (`@Observable`) guarda las imágenes y el `RegistroMedicion`, y recalcula con
+     `CalculadoraMedicion.calcular(lejos:cerca:parametros:)` cada vez que cambia algo.
+  5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView`, con asas arrastrables en
+     modo «Modificar», y `PanelesResultadosView`.
+- `RegistroMedicion` guarda los datos de entrada: el tipo de sesión, los parámetros y una `CapturaMedicion` por
+  foto (marcas, focal, mapa de profundidad y pose). No guarda los resultados, que siempre se recalculan. Se
+  guarda como JSON dentro de `MedicionGuardada`, junto con un JPEG por foto.
+
+## Convenciones geométricas (importantes)
+
+- Las coordenadas están en píxeles de la **imagen orientada**: vertical, **sin espejo**, con origen arriba a la
+  izquierda. El ojo derecho del cliente queda a la izquierda de la imagen. Se obtiene con `displayTransform` de
+  ARKit, deshaciendo el espejo si el determinante es negativo. El mapa de profundidad se reorienta con la misma
+  transformación.
+- Escala: `mmPorPx = profundidad del plano de la montura / focal`. La profundidad es la mediana de TrueDepth en los
+  bordes de los aros, o los centros de ojo de ARKit menos 25 mm si no hay mapa.
+- DNP se mide del centro del puente (punto medio de los bordes nasales) a la pupila. Altura se mide de la pupila al
+  borde inferior del aro. Cuando no hay foto de cerca, el inset se estima como `DNP·CRO/(lectura+CRO)`.
+- En la foto de cerca el cliente mira a la cámara: pupila, punto de cruce en la lente y cámara quedan alineados.
+  Por eso ahí no se corrige el paralaje por giro de cabeza, solo el escorzo (coseno). El ángulo pantoscópico
+  solo se toma de la foto de lejos.
+- El ángulo pantoscópico es la inclinación del marco medida con profundidad más la inclinación de la cámara
+  (gravedad, `-g.z`). La distancia de vértice es el centro de rotación (centro del ojo ARKit − plano) menos 13,5 mm.
+- Pendiente de validar en el dispositivo: el signo del giro de cabeza (`GeometriaCabeza.yawGrados`) y que la imagen
+  salga sin espejo. Si D/I aparecen cambiados, hay que revisar `CapturaController.capturar()`. En la interfaz existe
+  el botón «Intercambiar D/I».
+
+## Términos del dominio
+
+DNP (distancia nasopupilar, monocular), altura de montaje, inset, corredor (progresivos), A/B/P/ED (ancho, alto,
+puente y diámetro efectivo de la montura, sistema boxing), distancia de vértice, ángulo pantoscópico, curva (galbo),
+centro de rotación del ojo.
+
+## Fases del proyecto
+
+1. Gestión administrativa (clientes, monturas, recetas, historial) con el backend ASP.NET Core + SQL Server + JWT.
+2. Captura y medición facial (este prototipo).
+3. Adaptación óptica avanzada.
+4. Recomendación de monturas y lentes.
+5. Prueba virtual de monturas, realidad aumentada y 3D.

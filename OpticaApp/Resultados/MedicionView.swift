@@ -1,0 +1,130 @@
+import SwiftData
+import SwiftUI
+import MedicionCore
+
+/// Pantalla principal de una medición: foto con marcas (lejos o cerca), paneles de resultados y opciones.
+struct MedicionView: View {
+    @Bindable var sesion: SesionMedicion
+    @Environment(\.dismiss) private var cerrar
+    @Environment(\.modelContext) private var contexto
+
+    @State private var foto: TipoFoto
+    @State private var editando = false
+    @State private var pidiendoNombre = false
+    @State private var nombre = ""
+    @State private var error: String?
+
+    init(sesion: SesionMedicion) {
+        _sesion = Bindable(sesion)
+        _foto = State(initialValue: sesion.registro.fotosDisponibles.first ?? .lejos)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    if sesion.registro.fotosDisponibles.count > 1 {
+                        Picker("Foto", selection: $foto) {
+                            ForEach(sesion.registro.fotosDisponibles, id: \.self) { Text($0.nombre).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 320)
+                    }
+
+                    FotoMedicionView(sesion: sesion, foto: foto, editando: editando)
+                        .frame(maxHeight: 360)
+
+                    if let aviso = sesion.registro.captura(foto)?.avisoInclinacionLateral {
+                        Label(aviso, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+
+                    if let resultado = sesion.resultado {
+                        PanelesResultadosView(sesion: sesion, resultado: resultado)
+                    }
+
+                    OpcionesMedicionView(sesion: sesion, foto: foto)
+                }
+                .padding()
+            }
+            .scrollDisabled(editando)   // para que arrastrar las asas no desplace la pantalla
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(titulo)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar") { cerrar() }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button(editando ? "Listo" : "Modificar") { editando.toggle() }
+                    Button("Intercambiar D/I") { sesion.intercambiarOjos(en: foto) }
+                    Button("Guardar") {
+                        nombre = sesion.registro.cliente
+                        pidiendoNombre = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .alert("Guardar medición", isPresented: $pidiendoNombre) {
+                TextField("Nombre del cliente", text: $nombre)
+                Button("Guardar", action: guardar)
+                Button("Cancelar", role: .cancel) {}
+            }
+            .alert("No se pudo guardar", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("Aceptar", role: .cancel) {}
+            } message: {
+                Text(error ?? "")
+            }
+        }
+    }
+
+    private var titulo: String {
+        let cliente = sesion.registro.cliente
+        return cliente.isEmpty ? sesion.registro.tipoSesion.nombre : "\(cliente) · \(sesion.registro.tipoSesion.nombre)"
+    }
+
+    private func guardar() {
+        sesion.registro.cliente = nombre.trimmingCharacters(in: .whitespaces)
+        do {
+            try sesion.guardar(en: contexto)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Interruptores y tipo de lente, debajo de los paneles.
+struct OpcionesMedicionView: View {
+    @Bindable var sesion: SesionMedicion
+    let foto: TipoFoto
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { contenido }
+            VStack(alignment: .leading, spacing: 12) { contenido }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    @ViewBuilder
+    private var contenido: some View {
+        Picker("Tipo de lente", selection: $sesion.registro.parametros.tipoLente) {
+            ForEach(TipoLente.allCases, id: \.self) { Text($0.nombre).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 360)
+
+        Toggle("Altura del reflejo corneal", isOn: $sesion.registro.parametros.usarReflejoCorneal)
+            .fixedSize()
+        Toggle("Corrección de rotación de la cabeza", isOn: $sesion.registro.parametros.corregirRotacionCabeza)
+            .fixedSize()
+
+        if let captura = sesion.registro.captura(foto) {
+            Text("Giro: \(captura.yawCabezaGrados, specifier: "%.1f")°  ·  Distancia a la montura: \(captura.profundidadPlanoMM, specifier: "%.0f") mm")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+}

@@ -1,0 +1,183 @@
+import CoreGraphics
+import Foundation
+import MedicionCore
+
+/// Datos de entrada de una sesión: tipo, parámetros y las capturas de lejos y/o cerca.
+/// Los resultados no se guardan; siempre se recalculan desde aquí.
+struct RegistroMedicion: Codable {
+    var cliente: String = ""
+    var tipoSesion: TipoSesion
+    var parametros: ParametrosMedicion
+    var lejos: CapturaMedicion?
+    var cerca: CapturaMedicion?
+
+    init(tipoSesion: TipoSesion, lejos: CapturaMedicion?, cerca: CapturaMedicion?) {
+        self.tipoSesion = tipoSesion
+        var parametros = ParametrosMedicion()
+        parametros.tipoLente = tipoSesion.tipoLentePorDefecto
+        self.parametros = parametros
+        self.lejos = lejos
+        self.cerca = cerca
+    }
+
+    func captura(_ foto: TipoFoto) -> CapturaMedicion? {
+        foto == .lejos ? lejos : cerca
+    }
+
+    mutating func fijarCaptura(_ captura: CapturaMedicion, _ foto: TipoFoto) {
+        if foto == .lejos { lejos = captura } else { cerca = captura }
+    }
+
+    var fotosDisponibles: [TipoFoto] { TipoFoto.allCases.filter { captura($0) != nil } }
+}
+
+/// Una foto: marcas editables y datos de los sensores en el momento de la captura.
+struct CapturaMedicion: Codable {
+    var marcas: MarcasImagen
+    /// Tamaño en píxeles de la imagen orientada.
+    var anchoImagen: Double
+    var altoImagen: Double
+    /// Focal de la cámara en píxeles (promedio de fx y fy).
+    var focalPx: Double
+    /// Distancia de la cámara al centro de cada globo ocular según ARKit.
+    var profundidadOjosMM: ParOjos?
+    var pitchCamaraGrados: Double
+    var yawCabezaGrados: Double
+    /// Zona de la foto que se muestra (alrededor de los ojos).
+    var recorte: Recorte
+    var profundidad: MapaProfundidad?
+}
+
+extension CapturaMedicion {
+    var tamanoImagen: CGSize { CGSize(width: anchoImagen, height: altoImagen) }
+
+    func profundidad(en p: Punto) -> Double? {
+        profundidad?.profundidad(en: p, anchoImagen: anchoImagen, altoImagen: altoImagen)
+    }
+
+    /// Distancia de la cámara al plano de la montura: mediana de la profundidad en los bordes de los aros.
+    /// Si no hay mapa de profundidad, se estima a partir de los centros de los ojos de ARKit.
+    var profundidadPlanoMM: Double {
+        let muestras = Ojo.allCases.flatMap { ojo in
+            BordeAro.allCases.compactMap { profundidad(en: marcas.aro(ojo).puntoMedio($0)) }
+        }
+        if let z = Geometria.mediana(muestras) { return z }
+        if let ojos = profundidadOjosMM { return ojos.promedio - 25 }
+        return 450
+    }
+
+    var mmPorPx: Double { profundidadPlanoMM / focalPx }
+
+    var datosSensor: DatosSensor {
+        let z = profundidadPlanoMM
+        let k = z / focalPx
+
+        // Centro de rotación: centro del globo ocular (ARKit) menos el plano de la montura.
+        var erc: ParOjos?
+        if let ojos = profundidadOjosMM {
+            let valor = ParOjos(derecho: ojos.derecho - z, izquierdo: ojos.izquierdo - z)
+            if (15...35).contains(valor.derecho), (15...35).contains(valor.izquierdo) { erc = valor }
+        }
+
+        var inclinaciones: [Double] = []
+        var curvas: [Double] = []
+        for ojo in Ojo.allCases {
+            let aro = marcas.aro(ojo)
+            if let sup = profundidad(en: aro.puntoMedio(.superior)), let inf = profundidad(en: aro.puntoMedio(.inferior)) {
+                inclinaciones.append(Geometria.inclinacion(profundidadInicioMM: sup, profundidadFinMM: inf,
+                                                           separacionMM: aro.altoPx * k))
+            }
+            if let nas = profundidad(en: aro.puntoMedio(.nasal)), let tem = profundidad(en: aro.puntoMedio(.temporal)) {
+                curvas.append(Geometria.inclinacion(profundidadInicioMM: nas, profundidadFinMM: tem,
+                                                    separacionMM: aro.anchoPx * k))
+            }
+        }
+        let promedio = { (v: [Double]) -> Double? in v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
+
+        return DatosSensor(mmPorPx: k,
+                           profundidadPlanoMM: z,
+                           ercMedidoMM: erc,
+                           inclinacionMarcoGrados: promedio(inclinaciones),
+                           pitchCamaraGrados: pitchCamaraGrados,
+                           curvaMedidaGrados: promedio(curvas),
+                           yawCabezaGrados: yawCabezaGrados)
+    }
+
+    var entrada: EntradaFoto { EntradaFoto(marcas: marcas, sensor: datosSensor) }
+
+    /// Aviso si la línea entre pupilas no está horizontal (cabeza ladeada).
+    var avisoInclinacionLateral: String? {
+        let d = marcas.pupilaDerecha, i = marcas.pupilaIzquierda
+        let grados = abs(Geometria.grados(atan2(i.y - d.y, abs(i.x - d.x))))
+        return grados > 3 ? "La cabeza está ladeada \(Int(grados.rounded()))°; las alturas pueden no ser fiables." : nil
+    }
+}
+
+struct Recorte: Codable {
+    var x: Double
+    var y: Double
+    var ancho: Double
+    var alto: Double
+
+    var rect: CGRect { CGRect(x: x, y: y, width: ancho, height: alto) }
+
+    /// Recorte panorámico centrado en los ojos, como en la app actual.
+    static func alrededorDeOjos(_ d: Punto, _ i: Punto, anchoImagen: Double, altoImagen: Double) -> Recorte {
+        let distancia = max(abs(i.x - d.x), 1)
+        let ancho = min(distancia * 2.6, anchoImagen)
+        let alto = min(ancho / 2.6, altoImagen)
+        let cx = (d.x + i.x) / 2
+        let cy = (d.y + i.y) / 2 + alto * 0.1
+        let x = min(max(cx - ancho / 2, 0), anchoImagen - ancho)
+        let y = min(max(cy - alto / 2, 0), altoImagen - alto)
+        return Recorte(x: x, y: y, ancho: ancho, alto: alto)
+    }
+}
+
+/// Mapa de profundidad TrueDepth ya orientado igual que la imagen, en milímetros.
+struct MapaProfundidad: Codable {
+    let ancho: Int
+    let alto: Int
+    var valoresMM: [Float]
+
+    init(ancho: Int, alto: Int, valoresMM: [Float]) {
+        self.ancho = ancho
+        self.alto = alto
+        self.valoresMM = valoresMM
+    }
+
+    private enum CodingKeys: String, CodingKey { case ancho, alto, datos }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ancho = try c.decode(Int.self, forKey: .ancho)
+        alto = try c.decode(Int.self, forKey: .alto)
+        let datos = try c.decode(Data.self, forKey: .datos)
+        var valores = [Float](repeating: .nan, count: datos.count / MemoryLayout<Float>.size)
+        _ = valores.withUnsafeMutableBytes { datos.copyBytes(to: $0) }
+        valoresMM = valores
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(ancho, forKey: .ancho)
+        try c.encode(alto, forKey: .alto)
+        try c.encode(valoresMM.withUnsafeBufferPointer { Data(buffer: $0) }, forKey: .datos)
+    }
+
+    /// Mediana de la profundidad válida alrededor de un punto de la imagen.
+    func profundidad(en p: Punto, anchoImagen: Double, altoImagen: Double, radio: Int = 3) -> Double? {
+        let x = Int(p.x / anchoImagen * Double(ancho))
+        let y = Int(p.y / altoImagen * Double(alto))
+        var muestras: [Double] = []
+        for dy in -radio...radio {
+            for dx in -radio...radio {
+                let xx = x + dx, yy = y + dy
+                guard xx >= 0, xx < ancho, yy >= 0, yy < alto else { continue }
+                let v = valoresMM[yy * ancho + xx]
+                if v.isFinite, v > 100, v < 2000 { muestras.append(Double(v)) }
+            }
+        }
+        return Geometria.mediana(muestras)
+    }
+}
