@@ -1,9 +1,7 @@
 # Genera OpticaMedicion.xcodeproj en una Mac con:  xcodegen generate
 name: OpticaMedicion
 options:
-  # Bundle ID resultante: <bundleIdPrefix>.OpticaApp. Debe ser único en todo Apple y no se puede cambiar
-  # una vez creada la app en App Store Connect: poner el dominio invertido de la organización antes de subir.
-  bundleIdPrefix: com.proyectooptica
+  bundleIdPrefix: com.grupoopticasgld
   deploymentTarget:
     iOS: "17.0"
 packages:
@@ -35,6 +33,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
+        # Fijo en App Store Connect: no cambiarlo.
+        PRODUCT_BUNDLE_IDENTIFIER: com.grupoopticasgld.medicion
         TARGETED_DEVICE_FAMILY: "2"
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "0.1.0"
