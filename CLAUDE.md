@@ -13,8 +13,10 @@ Prototipo de la app de medición para iPad (fase 2 del documento `Proyecto Optic
 funcional. No hay que copiar su marca ni sus textos.
 
 El equipo de destino es el iPad Pro 11" de 4.ª gen. (iPad14,3, chip M2) con cámara frontal TrueDepth.
-**El desarrollo se hace en Windows y todavía no hay Mac**: la app no se puede compilar aquí. Solo `MedicionCore`
-(Foundation puro) se puede probar fuera de Xcode.
+**El código se edita en Windows**, donde la app no se puede compilar: solo `MedicionCore` (Foundation puro) se
+puede probar fuera de Xcode. La app se compila y se ejecuta en una Mac remota de **MacinCloud** (desde el
+29-11-2026 ya compila y arranca). Como esa Mac no tiene el iPad conectado por cable, para probar la captura en el
+dispositivo real hay que instalarla por TestFlight o por distribución ad hoc.
 
 ## Comandos
 

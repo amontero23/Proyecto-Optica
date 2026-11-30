@@ -1,7 +1,9 @@
 # Genera OpticaMedicion.xcodeproj en una Mac con:  xcodegen generate
 name: OpticaMedicion
 options:
-  bundleIdPrefix: com.proyectooptica   # cambiar por el identificador de la organización
+  # Bundle ID resultante: <bundleIdPrefix>.OpticaApp. Debe ser único en todo Apple y no se puede cambiar
+  # una vez creada la app en App Store Connect: poner el dominio invertido de la organización antes de subir.
+  bundleIdPrefix: com.proyectooptica
   deploymentTarget:
     iOS: "17.0"
 packages:
@@ -24,6 +26,8 @@ targets:
         UIRequiredDeviceCapabilities: [arkit]
         UIRequiresFullScreen: true
         UILaunchScreen: {}
+        # Solo usa el cifrado del sistema (HTTPS): evita la pregunta de cumplimiento de exportación en cada build.
+        ITSAppUsesNonExemptEncryption: false
         # Horizontal para la foto de lejos y vertical para la de cerca (el cliente sostiene el iPad para leer).
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
@@ -34,5 +38,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "2"
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "0.1.0"
+        # Número de build: subirlo (2, 3, …) antes de cada subida a TestFlight.
         CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        # Team ID de 10 caracteres (developer.apple.com → Membership details). Descomentar y rellenar:
+        # DEVELOPMENT_TEAM: AB12CD34EF
 # Las pruebas del núcleo se ejecutan con `swift test` dentro de MedicionCore/.
