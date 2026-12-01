@@ -104,7 +104,7 @@ struct InicioView: View {
     private var fondo: some View {
         ZStack {
             Color(.systemGroupedBackground)
-            LinearGradient(colors: [marca.color.opacity(0.18), .clear],
+            LinearGradient(colors: [marca.colorSecundario.opacity(0.22), .clear],
                            startPoint: .top, endPoint: .center)
         }
         .ignoresSafeArea()
@@ -122,7 +122,7 @@ private struct TarjetaSeccion: View {
                 .font(.system(size: 50, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 104, height: 104)
-                .background(marca.color.gradient.opacity(seccion.disponible ? 1 : 0.55),
+                .background(marca.degradado.opacity(seccion.disponible ? 1 : 0.55),
                             in: RoundedRectangle(cornerRadius: 26))
                 .shadow(color: marca.color.opacity(0.3), radius: 10, y: 5)
 

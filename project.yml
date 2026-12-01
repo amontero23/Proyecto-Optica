@@ -40,9 +40,7 @@ targets:
         MARKETING_VERSION: "0.1.0"
         # Número de build: subirlo (2, 3, …) antes de cada subida a TestFlight.
         CURRENT_PROJECT_VERSION: "1"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Iconos por marca (Marca.icono); se eligen en Ajustes con setAlternateIconName.
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-marca1 AppIcon-marca2 AppIcon-marca3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # icono común del grupo (GLD) para todas las marcas
         CODE_SIGN_STYLE: Automatic
         # Team ID de 10 caracteres (developer.apple.com → Membership details). Descomentar y rellenar:
         # DEVELOPMENT_TEAM: AB12CD34EF

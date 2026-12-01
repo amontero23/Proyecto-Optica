@@ -1,61 +1,60 @@
 import SwiftUI
-import UIKit
 
-/// Marcas de Grupo Ópticas GLD. La marca activa se elige en Ajustes y define el logo, el color y el icono de la app.
+/// Marcas de Grupo Ópticas GLD. La marca activa se elige en Ajustes y define el logo y los colores de la app.
+/// El icono de la pantalla de inicio es el mismo para todas (GLD).
 ///
-/// Para poner los datos reales de cada marca basta con editar este archivo y sustituir las imágenes de
-/// `Assets.xcassets` (`Logo-<marca>` y `AppIcon-<marca>`), manteniendo los nombres.
+/// Para cambiar los datos de una marca basta con editar este archivo y sustituir su logo en
+/// `Assets.xcassets` (`Logo-<rawValue>`), manteniendo el nombre.
+/// A futuro estos datos vendrán de la base de datos compartida con el sistema principal.
 enum Marca: String, CaseIterable, Identifiable {
-    case marca1
-    case marca2
-    case marca3
+    case drMax = "drmax"
+    case comboOptica = "combooptica"
+    case marca3 = "marca3"
 
     /// Clave de `UserDefaults` donde se guarda la marca elegida (se usa con `@AppStorage`).
     static let claveAlmacen = "marcaSeleccionada"
-    static let predeterminada: Marca = .marca1
+    static let predeterminada: Marca = .drMax
     static let nombreGrupo = "Grupo Ópticas GLD"
 
     var id: String { rawValue }
 
-    // ⚠️ Nombres y colores provisionales: sustituir por los reales.
     var nombre: String {
         switch self {
-        case .marca1: return "Marca 1"
-        case .marca2: return "Marca 2"
-        case .marca3: return "Marca 3"
+        case .drMax: return "Ópticas Dr. Max"
+        case .comboOptica: return "Combo Óptica"
+        case .marca3: return "Marca 3"   // ⚠️ Provisional: falta el nombre de la tercera marca.
         }
     }
 
-    /// Color principal de la marca, en hexadecimal (RRGGBB).
+    /// Color principal (RRGGBB): botones, enlaces y elementos activos. Debe contrastar con el texto blanco.
     var colorHex: UInt32 {
         switch self {
-        case .marca1: return 0x1F5AA6
-        case .marca2: return 0x8E2C48
-        case .marca3: return 0x1E7F6E
+        case .drMax: return 0x2C5F56        // verde oscuro de los botones del sitio
+        case .comboOptica: return 0x5B2D90  // morado
+        case .marca3: return 0x1F5AA6
+        }
+    }
+
+    /// Color secundario (RRGGBB): degradados y detalles.
+    var colorSecundarioHex: UInt32 {
+        switch self {
+        case .drMax: return 0x00BFB3        // turquesa
+        case .comboOptica: return 0xE9426E  // rosa
+        case .marca3: return 0x4A8FD9
         }
     }
 
     var color: Color { Color(hex: colorHex) }
+    var colorSecundario: Color { Color(hex: colorSecundarioHex) }
+
+    /// Degradado de la marca, del color principal al secundario.
+    var degradado: LinearGradient {
+        LinearGradient(colors: [color, colorSecundario], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 
     /// Nombre de la imagen del logo en `Assets.xcassets`.
     var logo: String { "Logo-\(rawValue)" }
 
-    /// Nombre del icono alternativo en `Assets.xcassets` (debe figurar en
-    /// `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` de project.yml).
-    var icono: String { "AppIcon-\(rawValue)" }
-
-    /// Cambia el icono de la pantalla de inicio al de esta marca. iOS muestra un aviso al usuario.
-    @MainActor
-    func aplicarIcono() async {
-        let aplicacion = UIApplication.shared
-        guard aplicacion.supportsAlternateIcons, aplicacion.alternateIconName != icono else { return }
-        do {
-            try await aplicacion.setAlternateIconName(icono)
-        } catch {
-            // No es crítico: la app sigue funcionando con el icono anterior.
-            print("No se pudo cambiar el icono: \(error.localizedDescription)")
-        }
-    }
 }
 
 extension Color {

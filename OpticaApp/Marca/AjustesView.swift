@@ -12,7 +12,6 @@ struct AjustesView: View {
                     ForEach(Marca.allCases) { marca in
                         Button {
                             marcaSeleccionada = marca
-                            Task { await marca.aplicarIcono() }
                         } label: {
                             HStack(spacing: 16) {
                                 LogoMarca(marca: marca, altura: 44)
@@ -32,7 +31,7 @@ struct AjustesView: View {
                 } header: {
                     Text("Marca")
                 } footer: {
-                    Text("Define el logo, los colores y el icono de la app en este iPad. Al cambiarla, iOS avisa de que el icono ha cambiado.")
+                    Text("Define el logo y los colores de la app en este iPad.")
                 }
 
                 Section("Acerca de") {
