@@ -7,6 +7,7 @@ struct MedicionView: View {
     @Bindable var sesion: SesionMedicion
     @Environment(\.dismiss) private var cerrar
     @Environment(\.modelContext) private var contexto
+    @AppStorage(Marca.claveAlmacen) private var marca: Marca = .predeterminada
 
     @State private var foto: TipoFoto
     @State private var editando = false
@@ -23,6 +24,8 @@ struct MedicionView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    CabeceraResultados(marca: marca, registro: sesion.registro)
+
                     if sesion.registro.fotosDisponibles.count > 1 {
                         Picker("Foto", selection: $foto) {
                             ForEach(sesion.registro.fotosDisponibles, id: \.self) { Text($0.nombre).tag($0) }
@@ -76,6 +79,7 @@ struct MedicionView: View {
                 Text(error ?? "")
             }
         }
+        .tint(marca.color)
     }
 
     private var titulo: String {
@@ -89,6 +93,34 @@ struct MedicionView: View {
             try sesion.guardar(en: contexto)
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Franja superior de los resultados con el logo de la marca, el cliente y el tipo de sesión.
+private struct CabeceraResultados: View {
+    let marca: Marca
+    let registro: RegistroMedicion
+
+    var body: some View {
+        HStack(spacing: 16) {
+            LogoMarca(marca: marca, altura: 40)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(registro.cliente.isEmpty ? "Cliente sin nombre" : registro.cliente)
+                    .font(.headline)
+                Text(registro.tipoSesion.nombre)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16)
+                .fill(marca.color)
+                .frame(width: 6)
         }
     }
 }

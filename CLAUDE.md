@@ -41,6 +41,10 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   almacenamiento local. Arranca en `InicioView`, un menú con tres secciones (`SeccionInicio`): Medición
   (`MedicionesView`, la lista de mediciones), Try On y Monturas. Las dos últimas son pantallas provisionales
   (`TryOnView`, `MonturasView`) para fases posteriores.
+- **Marcas**: Grupo Ópticas GLD tiene 3 marcas (`Marca`, en `OpticaApp/Marca/`). La marca activa se elige en
+  `AjustesView`, se guarda con `@AppStorage(Marca.claveAlmacen)` y define el logo (`LogoMarca`, imagen
+  `Logo-<marca>`), el color (`tint`) y el icono alternativo (`AppIcon-<marca>`, declarado en project.yml). Los
+  nombres, colores e imágenes actuales son provisionales.
 - **Sesiones** (`TipoSesion`): lejos, cerca o progresivo (lejos + cerca). Cada una define qué fotos (`TipoFoto`)
   se toman y en qué orden:
   - La foto de **lejos** se toma con el iPad en horizontal, a la altura de los ojos.
