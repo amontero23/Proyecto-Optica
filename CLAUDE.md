@@ -38,7 +38,9 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   de captura y el análisis de luminancia (refinado de pupila y reflejo corneal). Toda lógica de medición nueva va
   aquí, con pruebas.
 - `OpticaApp/` es la app SwiftUI solo para iPad, en horizontal y en vertical. Usa SwiftData para el
-  almacenamiento local.
+  almacenamiento local. Arranca en `InicioView`, un menú con tres secciones (`SeccionInicio`): Medición
+  (`MedicionesView`, la lista de mediciones), Try On y Monturas. Las dos últimas son pantallas provisionales
+  (`TryOnView`, `MonturasView`) para fases posteriores.
 - **Sesiones** (`TipoSesion`): lejos, cerca o progresivo (lejos + cerca). Cada una define qué fotos (`TipoFoto`)
   se toman y en qué orden:
   - La foto de **lejos** se toma con el iPad en horizontal, a la altura de los ojos.

@@ -1,88 +1,138 @@
-import SwiftData
 import SwiftUI
-import MedicionCore
 
-/// Lista de mediciones guardadas y acceso a una nueva sesión.
+/// Secciones a las que se accede desde el menú principal.
+enum SeccionInicio: String, CaseIterable, Hashable, Identifiable {
+    case medicion
+    case tryOn
+    case monturas
+
+    var id: String { rawValue }
+
+    var titulo: String {
+        switch self {
+        case .medicion: return "Medición"
+        case .tryOn: return "Try On"
+        case .monturas: return "Monturas"
+        }
+    }
+
+    var descripcion: String {
+        switch self {
+        case .medicion: return "DNP, altura, inset y parámetros de montaje con la cámara TrueDepth."
+        case .tryOn: return "El cliente se prueba distintos modelos de montura en tiempo real."
+        case .monturas: return "Hasta 4 fotos del cliente para ver cómo le quedan los aros."
+        }
+    }
+
+    var icono: String {
+        switch self {
+        case .medicion: return "ruler"
+        case .tryOn: return "eyeglasses"
+        case .monturas: return "photo.stack"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .medicion: return .blue
+        case .tryOn: return .purple
+        case .monturas: return .teal
+        }
+    }
+
+    /// Las secciones aún no implementadas muestran una pantalla provisional.
+    var disponible: Bool { self == .medicion }
+}
+
+/// Menú principal de la app.
 struct InicioView: View {
-    @Environment(\.modelContext) private var contexto
-    @Query(sort: \MedicionGuardada.fecha, order: .reverse) private var mediciones: [MedicionGuardada]
-
-    @State private var eligiendoTipo = false
-    @State private var tipoCaptura: TipoSesion?
-    @State private var sesionPendiente: SesionMedicion?
-    @State private var sesionAbierta: SesionMedicion?
-    @State private var error: String?
-
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(mediciones) { medicion in
-                    Button { abrir(medicion) } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(medicion.cliente.isEmpty ? "Sin nombre" : medicion.cliente)
-                                    .font(.headline)
-                                Text(medicion.nombreTipoSesion)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(medicion.fecha.formatted(date: .abbreviated, time: .shortened))
-                                .foregroundStyle(.secondary)
+            GeometryReader { geo in
+                let horizontal = geo.size.width > geo.size.height
+                let disposicion = horizontal
+                    ? AnyLayout(HStackLayout(spacing: 24))
+                    : AnyLayout(VStackLayout(spacing: 24))
+
+                disposicion {
+                    ForEach(SeccionInicio.allCases) { seccion in
+                        NavigationLink(value: seccion) {
+                            TarjetaSeccion(seccion: seccion)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
-                .onDelete(perform: borrar)
+                .frame(maxWidth: horizontal ? .infinity : 600)
+                .padding(32)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .overlay {
-                if mediciones.isEmpty {
-                    ContentUnavailableView("Sin mediciones", systemImage: "eyeglasses",
-                                           description: Text("Pulsa «Nueva sesión» para empezar."))
-                }
-            }
-            .navigationTitle("Mediciones")
-            .toolbar {
-                Button("Nueva sesión", systemImage: "camera") { eligiendoTipo = true }
-            }
-            .confirmationDialog("Tipo de sesión", isPresented: $eligiendoTipo, titleVisibility: .visible) {
-                ForEach(TipoSesion.allCases, id: \.self) { tipo in
-                    Button(tipo.nombre) { tipoCaptura = tipo }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Medición Óptica")
+            .navigationDestination(for: SeccionInicio.self) { seccion in
+                switch seccion {
+                case .medicion: MedicionesView()
+                case .tryOn: TryOnView()
+                case .monturas: MonturasView()
                 }
             }
         }
-        .fullScreenCover(item: $tipoCaptura, onDismiss: {
-            sesionAbierta = sesionPendiente
-            sesionPendiente = nil
-        }) { tipo in
-            CapturaView(tipoSesion: tipo) { sesion in
-                sesionPendiente = sesion
-                tipoCaptura = nil
-            }
-        }
-        .fullScreenCover(item: $sesionAbierta) { sesion in
-            MedicionView(sesion: sesion)
-        }
-        .alert("Error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("Aceptar", role: .cancel) {}
-        } message: {
-            Text(error ?? "")
-        }
-    }
-
-    private func abrir(_ medicion: MedicionGuardada) {
-        do {
-            sesionAbierta = try SesionMedicion(guardada: medicion)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func borrar(_ indices: IndexSet) {
-        for i in indices { contexto.delete(mediciones[i]) }
-        try? contexto.save()
     }
 }
 
-extension TipoSesion: Identifiable {
-    public var id: String { rawValue }
+/// Botón grande del menú principal.
+private struct TarjetaSeccion: View {
+    let seccion: SeccionInicio
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: seccion.icono)
+                .font(.system(size: 56, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 112, height: 112)
+                .background(seccion.color.gradient, in: RoundedRectangle(cornerRadius: 28))
+
+            Text(seccion.titulo)
+                .font(.title.bold())
+
+            Text(seccion.descripcion)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !seccion.disponible {
+                Text("Próximamente")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.quaternary, in: Capsule())
+            }
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .hoverEffect(.lift)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Pantalla provisional para las secciones que se desarrollarán en otra fase.
+struct SeccionProximamenteView: View {
+    let seccion: SeccionInicio
+    let detalle: String
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(seccion.titulo, systemImage: seccion.icono)
+        } description: {
+            Text(detalle)
+        } actions: {
+            Text("Disponible en una próxima fase")
+                .font(.callout.bold())
+                .foregroundStyle(seccion.color)
+        }
+        .navigationTitle(seccion.titulo)
+    }
 }
