@@ -46,6 +46,8 @@ struct CapturaMedicion: Codable {
     /// Zona de la foto que se muestra (alrededor de los ojos).
     var recorte: Recorte
     var profundidad: MapaProfundidad?
+    /// Si al procesar la foto se encontró el borde inferior de los dos aros. nil en mediciones anteriores.
+    var monturaDetectada: Bool? = nil
 }
 
 extension CapturaMedicion {
@@ -120,6 +122,11 @@ extension CapturaMedicion {
         let grados = abs(Geometria.grados(atan2(i.y - d.y, abs(i.x - d.x))))
         return grados > 3 ? "La cabeza está ladeada \(Int(grados.rounded()))°; las alturas pueden no ser fiables." : nil
     }
+
+    static let mensajeSinMontura = "No se detectó la montura. Comprueba que el cliente la lleva puesta y ajusta los aros "
+        + "en «Modificar»: sin montura, la altura y las medidas del aro no son válidas."
+
+    var avisoSinMontura: String? { monturaDetectada == false ? Self.mensajeSinMontura : nil }
 }
 
 struct Recorte: Codable {
@@ -130,13 +137,15 @@ struct Recorte: Codable {
 
     var rect: CGRect { CGRect(x: x, y: y, width: ancho, height: alto) }
 
-    /// Recorte panorámico centrado en los ojos, como en la app actual.
+    /// Recorte panorámico (2,6:1) con los ojos a media altura. Mide 3,2 veces la distancia entre pupilas de ancho,
+    /// así que deja unas 0,6 veces esa distancia (≈ 38 mm) por encima de las pupilas: caben el aro, que empieza
+    /// unos 16 mm por encima, y las cotas de DNP y del puente dibujadas sobre él. Por debajo llega a la nariz.
     static func alrededorDeOjos(_ d: Punto, _ i: Punto, anchoImagen: Double, altoImagen: Double) -> Recorte {
         let distancia = max(abs(i.x - d.x), 1)
-        let ancho = min(distancia * 2.6, anchoImagen)
+        let ancho = min(distancia * 3.2, anchoImagen)
         let alto = min(ancho / 2.6, altoImagen)
         let cx = (d.x + i.x) / 2
-        let cy = (d.y + i.y) / 2 + alto * 0.1
+        let cy = (d.y + i.y) / 2
         let x = min(max(cx - ancho / 2, 0), anchoImagen - ancho)
         let y = min(max(cy - alto / 2, 0), altoImagen - alto)
         return Recorte(x: x, y: y, ancho: ancho, alto: alto)

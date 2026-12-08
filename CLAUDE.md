@@ -66,11 +66,16 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   - Sin foto de cerca, los valores de cerca se **estiman** desde la de lejos (inset geométrico y corredor),
     salvo en monofocales.
 - El flujo es:
-  1. `CapturaView` recorre los pasos de la sesión y exige la orientación correcta en cada uno.
+  1. `CapturaView` recorre los pasos de la sesión y exige la orientación correcta en cada uno. Muestra una guía
+     de encuadre (recuadro con la línea de los ojos, verde cuando los ojos de ARKit proyectados caen sobre ella).
+     En horizontal el botón de captura va a los dos lados, al alcance de los pulgares; en vertical, abajo.
   2. `CapturaController` usa ARKit (`ARFaceTrackingConfiguration`) y CoreMotion, valida la pose y la luz con
      límites distintos para lejos y cerca, y copia el frame en un `CapturaCruda`.
   3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
-     y genera las marcas iniciales. El resultado es un `FotoProcesada` (imagen + `CapturaMedicion`).
+     y genera las marcas iniciales. Busca el borde inferior de los aros
+     (`AnalisisLuminancia.bordesInferioresAros`): si lo encuentra, fija ahí la altura inicial; si no, marca
+     `monturaDetectada = false` y la captura pregunta si repetir la foto. El resultado es un `FotoProcesada`
+     (imagen + `CapturaMedicion`).
   4. `SesionMedicion` (`@Observable`) guarda las imágenes y el `RegistroMedicion`, y recalcula con
      `CalculadoraMedicion.calcular(lejos:cerca:parametros:)` cada vez que cambia algo.
   5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView`, con asas arrastrables en

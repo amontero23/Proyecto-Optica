@@ -246,4 +246,56 @@ final class AnalisisLuminanciaTests: XCTestCase {
         let p = Punto(x: 500, y: 500)
         XCTAssertEqual(AnalisisLuminancia.refinarPupila(en: plana, cerca: p, radio: 5), p)
     }
+
+    // MARK: Montura (escala 0,5 mm/px, pupilas en y = 60)
+
+    let k = 0.5
+    let pupilaD = Punto(x: 60, y: 60)
+    let pupilaI = Punto(x: 190, y: 60)
+
+    /// Piel uniforme (150) con un aro oscuro (40) de 3 mm de grosor a `altoAroMM` por debajo de las pupilas,
+    /// y una ojera opcional: oscurecimiento gradual de 40 niveles a lo largo de 8 mm, entre 8 y 16 mm.
+    func imagenCara(altoAroMM: [Double]?, ojera: Bool = false) -> ImagenGris {
+        let ancho = 250, alto = 200
+        var px = [UInt8](repeating: 150, count: ancho * alto)
+        for y in 0..<alto {
+            for x in 0..<ancho {
+                var v = 150.0
+                let mm = Double(y - 60) * k
+                if ojera, mm > 8, mm < 16 { v -= 40 * sin((mm - 8) / 8 * .pi) }
+                if let altos = altoAroMM {
+                    let alto = x < ancho / 2 ? altos[0] : altos[1]
+                    if mm >= alto, mm < alto + 3 { v = 40 }
+                }
+                px[y * ancho + x] = UInt8(v)
+            }
+        }
+        return ImagenGris(ancho: ancho, alto: alto, pixeles: px)
+    }
+
+    func testDetectaElBordeSuperiorDelAro() throws {
+        let bordes = try XCTUnwrap(AnalisisLuminancia.bordesInferioresAros(
+            en: imagenCara(altoAroMM: [20, 22]), pupilaDerecha: pupilaD, pupilaIzquierda: pupilaI, mmPorPx: k))
+        XCTAssertEqual((bordes.derecho - 60) * k, 20, accuracy: 1)
+        XCTAssertEqual((bordes.izquierdo - 60) * k, 22, accuracy: 1)
+    }
+
+    func testSinMonturaNoDetectaAro() {
+        for ojera in [false, true] {
+            XCTAssertNil(AnalisisLuminancia.bordesInferioresAros(
+                en: imagenCara(altoAroMM: nil, ojera: ojera), pupilaDerecha: pupilaD, pupilaIzquierda: pupilaI,
+                mmPorPx: k), "ojera: \(ojera)")
+        }
+    }
+
+    func testAroConOjeraSigueDetectandose() {
+        XCTAssertNotNil(AnalisisLuminancia.bordesInferioresAros(
+            en: imagenCara(altoAroMM: [24, 24], ojera: true), pupilaDerecha: pupilaD, pupilaIzquierda: pupilaI,
+            mmPorPx: k))
+    }
+
+    func testAlturasMuyDistintasNoSonUnaMontura() {
+        XCTAssertNil(AnalisisLuminancia.bordesInferioresAros(
+            en: imagenCara(altoAroMM: [14, 28]), pupilaDerecha: pupilaD, pupilaIzquierda: pupilaI, mmPorPx: k))
+    }
 }

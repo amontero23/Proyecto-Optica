@@ -15,6 +15,9 @@ struct CapturaView: View {
     @State private var mostrandoTransicion = false
     @State private var procesando = false
     @State private var error: String?
+    /// Foto ya procesada en la que no se encontró la montura, a la espera de que el óptico decida.
+    @State private var sinMontura: FotoProcesada?
+    @State private var mostrandoSinMontura = false
 
     private var pasos: [TipoFoto] { tipoSesion.fotos }
     private var fotoActual: TipoFoto { pasos[paso] }
@@ -23,10 +26,22 @@ struct CapturaView: View {
         GeometryReader { geo in
             let vertical = geo.size.height > geo.size.width
             let orientacionCorrecta = (fotoActual == .cerca) == vertical
+            let guia = rectanguloGuia(en: geo.size, vertical: vertical)
+            // La vista AR ocupa toda la pantalla; la geometría excluye las zonas seguras.
+            let origen = geo.frame(in: .global).origin
+            let ojos = controlador.ojosEnPantalla.map { CGPoint(x: $0.x - origen.x, y: $0.y - origen.y) }
+            let alineado = Self.ojosAlineados(ojos, en: guia)
+            let habilitado = !procesando && !mostrandoTransicion && sinMontura == nil
+                && controlador.caraDetectada && orientacionCorrecta
+            let listo = controlador.avisos.isEmpty && orientacionCorrecta && alineado
 
             ZStack {
-                VistaAR(sesion: controlador.sesionAR)
+                VistaAR(sesion: controlador.sesionAR) { controlador.vista = $0 }
                     .ignoresSafeArea()
+
+                if orientacionCorrecta {
+                    GuiaEncuadre(rect: guia, alineado: alineado)
+                }
 
                 // En vertical la cámara frontal queda arriba al centro: el cliente debe mirar ahí.
                 if fotoActual == .cerca, vertical {
@@ -46,19 +61,25 @@ struct CapturaView: View {
 
                     Spacer()
 
-                    avisos(orientacionCorrecta: orientacionCorrecta)
+                    avisos(orientacionCorrecta: orientacionCorrecta,
+                           desalineado: controlador.caraDetectada && !alineado)
 
-                    Button(action: capturar) {
-                        Label("Capturar \(fotoActual.nombre.lowercased())", systemImage: "camera.fill")
-                            .font(.title2.bold())
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 8)
+                    // En vertical (foto de cerca) el botón va abajo; en horizontal, a los lados.
+                    if vertical {
+                        botonCaptura(lateral: false, listo: listo, habilitado: habilitado)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(controlador.avisos.isEmpty && orientacionCorrecta ? .green : .orange)
-                    .disabled(procesando || mostrandoTransicion || !controlador.caraDetectada || !orientacionCorrecta)
                 }
                 .padding()
+
+                // En horizontal el óptico sujeta el iPad con las dos manos: un botón al alcance de cada pulgar.
+                if !vertical {
+                    HStack {
+                        botonCaptura(lateral: true, listo: listo, habilitado: habilitado)
+                        Spacer()
+                        botonCaptura(lateral: true, listo: listo, habilitado: habilitado)
+                    }
+                    .padding(.horizontal, 12)
+                }
 
                 if mostrandoTransicion { transicion }
 
@@ -83,6 +104,30 @@ struct CapturaView: View {
         } message: {
             Text(error ?? "")
         }
+        .alert("No se detectó la montura", isPresented: $mostrandoSinMontura) {
+            Button("Repetir foto", role: .cancel) { sinMontura = nil }
+            Button("Continuar") {
+                if let procesada = sinMontura { aceptar(procesada) }
+                sinMontura = nil
+            }
+        } message: {
+            Text("Comprueba que el cliente lleva puesta la montura. Si continúas, tendrás que ajustar los aros a mano.")
+        }
+    }
+
+    // MARK: Guía
+
+    /// Recuadro centrado donde deben quedar los ojos, con la línea de los ojos en su mitad.
+    private func rectanguloGuia(en tamano: CGSize, vertical: Bool) -> CGRect {
+        let ancho = tamano.width * (vertical ? 0.8 : 0.62)
+        let alto = vertical ? tamano.height * 0.22 : tamano.height * 0.4
+        return CGRect(x: (tamano.width - ancho) / 2, y: (tamano.height - alto) / 2, width: ancho, height: alto)
+    }
+
+    /// Los dos ojos dentro del recuadro y cerca de la línea central.
+    static func ojosAlineados(_ ojos: [CGPoint], en rect: CGRect) -> Bool {
+        let tolerancia = rect.height * 0.15
+        return ojos.count == 2 && ojos.allSatisfy { rect.contains($0) && abs($0.y - rect.midY) <= tolerancia }
     }
 
     // MARK: Partes
@@ -110,16 +155,38 @@ struct CapturaView: View {
     private var instruccion: String {
         switch fotoActual {
         case .lejos:
-            return "Coloca el iPad en horizontal, a la altura de los ojos del cliente. El cliente mira a la cámara con la cabeza recta."
+            return "iPad en horizontal, a la altura de los ojos del cliente. Sus ojos, sobre la línea de la guía; "
+                + "mira a la cámara con la cabeza recta."
         case .cerca:
             return "Da el iPad al cliente en vertical, sostenido como para leer. Debe mirar el punto junto a la cámara."
         }
     }
 
+    private func botonCaptura(lateral: Bool, listo: Bool, habilitado: Bool) -> some View {
+        Button(action: capturar) {
+            if lateral {
+                Image(systemName: "camera.fill")
+                    .font(.largeTitle)
+                    .frame(width: 64, height: 150)
+            } else {
+                Label("Capturar \(fotoActual.nombre.lowercased())", systemImage: "camera.fill")
+                    .font(.title2.bold())
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: lateral ? 24 : 12))
+        .tint(listo ? .green : .orange)
+        .disabled(!habilitado)
+        .accessibilityLabel("Capturar \(fotoActual.nombre.lowercased())")
+    }
+
     @ViewBuilder
-    private func avisos(orientacionCorrecta: Bool) -> some View {
+    private func avisos(orientacionCorrecta: Bool, desalineado: Bool) -> some View {
         let textos = (orientacionCorrecta ? [] : [fotoActual == .cerca ? "Gira el iPad en vertical." : "Gira el iPad en horizontal."])
             + controlador.avisos.map(\.mensaje)
+            + (orientacionCorrecta && desalineado ? ["Centra los ojos del cliente sobre la línea de la guía."] : [])
         if !textos.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(textos, id: \.self) { texto in
@@ -166,7 +233,6 @@ struct CapturaView: View {
             self.error = error.localizedDescription
             return
         }
-        let foto = fotoActual
         procesando = true
         Task {
             let resultado = await Task.detached(priority: .userInitiated) {
@@ -175,16 +241,48 @@ struct CapturaView: View {
             procesando = false
             switch resultado {
             case .success(let procesada):
-                fotos[foto] = procesada
-                if paso + 1 < pasos.count {
-                    mostrandoTransicion = true
+                if procesada.captura.monturaDetectada == false {
+                    sinMontura = procesada   // el óptico decide en la alerta
+                    mostrandoSinMontura = true
                 } else {
-                    alTerminar(SesionMedicion(tipoSesion: tipoSesion, fotos: fotos))
+                    aceptar(procesada)
                 }
             case .failure(let e):
                 error = e.localizedDescription
             }
         }
+    }
+
+    /// Guarda la foto del paso actual y pasa al siguiente, o termina la sesión.
+    private func aceptar(_ procesada: FotoProcesada) {
+        fotos[fotoActual] = procesada
+        if paso + 1 < pasos.count {
+            mostrandoTransicion = true
+        } else {
+            alTerminar(SesionMedicion(tipoSesion: tipoSesion, fotos: fotos))
+        }
+    }
+}
+
+/// Recuadro con la línea de los ojos. Blanco mientras los ojos no están en su sitio; verde cuando sí.
+private struct GuiaEncuadre: View {
+    let rect: CGRect
+    let alineado: Bool
+
+    var body: some View {
+        let color: Color = alineado ? .green : .white
+        ZStack {
+            Path { $0.addRoundedRect(in: rect, cornerSize: CGSize(width: 16, height: 16)) }
+                .stroke(color, lineWidth: 3)
+            Path { p in
+                p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+                p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            }
+            .stroke(color, style: StrokeStyle(lineWidth: 2, dash: [10, 8]))
+        }
+        .shadow(color: .black.opacity(0.5), radius: 2)
+        .allowsHitTesting(false)
+        .animation(.easeInOut(duration: 0.2), value: alineado)
     }
 }
 
@@ -215,11 +313,14 @@ private struct PuntoFijacion: View {
 /// ARSCNView que muestra la sesión de ARKit.
 struct VistaAR: UIViewRepresentable {
     let sesion: ARSession
+    /// Recibe la vista creada (para proyectar puntos 3D a la pantalla).
+    var alCrear: (ARSCNView) -> Void = { _ in }
 
     func makeUIView(context: Context) -> ARSCNView {
         let vista = ARSCNView()
         vista.session = sesion
         vista.automaticallyUpdatesLighting = true
+        alCrear(vista)
         return vista
     }
 

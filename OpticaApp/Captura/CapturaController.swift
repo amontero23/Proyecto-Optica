@@ -1,6 +1,7 @@
 import ARKit
 import CoreMotion
 import Observation
+import SceneKit
 import UIKit
 import MedicionCore
 
@@ -76,6 +77,11 @@ final class CapturaController: NSObject, ARSessionDelegate {
     private(set) var avisos: [AvisoCaptura] = [.sinCara]
     private(set) var distanciaMM: Double?
     private(set) var error: ErrorCaptura?
+    /// Centros de los ojos en coordenadas de la vista AR (pantalla completa), para la guía de encuadre.
+    private(set) var ojosEnPantalla: [CGPoint] = []
+
+    /// Vista que muestra la sesión; se usa para proyectar los ojos tal como se ven en pantalla.
+    @ObservationIgnored weak var vista: ARSCNView?
 
     var caraDetectada: Bool { !avisos.contains(.sinCara) }
 
@@ -117,10 +123,18 @@ final class CapturaController: NSObject, ARSessionDelegate {
         guard let cara = cara(en: frame) else {
             avisos = [.sinCara]
             distanciaMM = nil
+            ojosEnPantalla = []
             return
         }
         let g = GeometriaCabeza(cara: cara, camara: frame.camera)
         distanciaMM = g.distanciaMM
+        if let vista {
+            ojosEnPantalla = [cara.rightEyeTransform, cara.leftEyeTransform].map { ojo in
+                let p = simd_mul(cara.transform, ojo).columns.3
+                let s = vista.projectPoint(SCNVector3(p.x, p.y, p.z))
+                return CGPoint(x: CGFloat(s.x), y: CGFloat(s.y))
+            }
+        }
         avisos = ValidadorCaptura.validar(EstadoCaptura(
             distanciaMM: g.distanciaMM, yawGrados: g.yawGrados, pitchGrados: g.pitchGrados,
             intensidadLuz: frame.lightEstimate.map { Double($0.ambientIntensity) }), foto: foto)

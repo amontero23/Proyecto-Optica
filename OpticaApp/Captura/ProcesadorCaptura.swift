@@ -30,6 +30,14 @@ enum ProcesadorCaptura {
         marcas.reflejoDerecho = AnalisisLuminancia.reflejoCorneal(en: gris, cerca: pupilaD, radio: radio)
         marcas.reflejoIzquierdo = AnalisisLuminancia.reflejoCorneal(en: gris, cerca: pupilaI, radio: radio)
 
+        // Si se ve el borde inferior de los aros, se usa como punto de partida de la altura.
+        let bordes = AnalisisLuminancia.bordesInferioresAros(en: gris, pupilaDerecha: pupilaD,
+                                                             pupilaIzquierda: pupilaI, mmPorPx: kEstimada)
+        if let bordes {
+            marcas.aroDerecho.inferiorY = bordes.derecho
+            marcas.aroIzquierdo.inferiorY = bordes.izquierdo
+        }
+
         let captura = CapturaMedicion(
             marcas: marcas,
             anchoImagen: ancho,
@@ -39,7 +47,8 @@ enum ProcesadorCaptura {
             pitchCamaraGrados: c.pitchCamaraGrados,
             yawCabezaGrados: c.yawCabezaGrados,
             recorte: .alrededorDeOjos(pupilaD, pupilaI, anchoImagen: ancho, altoImagen: alto),
-            profundidad: mapa)
+            profundidad: mapa,
+            monturaDetectada: bordes != nil)
         return FotoProcesada(imagen: UIImage(cgImage: cg), captura: captura)
     }
 

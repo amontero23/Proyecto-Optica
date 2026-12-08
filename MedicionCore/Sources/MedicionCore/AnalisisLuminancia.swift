@@ -74,4 +74,49 @@ public enum AnalisisLuminancia {
         }
         return n > 0 ? Punto(x: sx / n, y: sy / n) : nil
     }
+
+    // MARK: Montura
+
+    /// Busca el borde inferior del aro debajo de una pupila, entre 10 y 32 mm por debajo de ella.
+    /// Para cada fila mide el cambio de luminancia vertical, promediado en una franja de ±8 mm alrededor de la
+    /// pupila. El aro produce un salto nítido y continuo a lo ancho. La piel (párpado, ojeras) cambia de forma
+    /// gradual, así que no da un pico claro. Devuelve el borde superior del aro (donde termina la lente), que es
+    /// la referencia de la altura en el sistema boxing, o nil si no hay un pico claro.
+    public static func bordeInferiorAro(en imagen: ImagenGris, pupila p: Punto, mmPorPx k: Double) -> Double? {
+        guard k > 0, p.x.isFinite, p.y.isFinite else { return nil }
+        let px = { (mm: Double) in mm / k }
+        let paso = max(1, Int(px(0.6).rounded()))   // media separación para el gradiente
+        let x0 = max(0, Int(p.x - px(8))), x1 = min(imagen.ancho - 1, Int(p.x + px(8)))
+        let y0 = max(paso, Int(p.y + px(10))), y1 = min(imagen.alto - 1 - paso, Int(p.y + px(32)))
+        guard x1 - x0 >= 4, y1 - y0 >= 4 else { return nil }
+
+        var perfil: [(y: Int, valor: Double)] = []
+        for y in y0...y1 {
+            var suma = 0.0
+            for x in x0...x1 { suma += abs(Double(imagen[x, y + paso]) - Double(imagen[x, y - paso])) }
+            perfil.append((y, suma / Double(x1 - x0 + 1)))
+        }
+        guard let pico = perfil.max(by: { $0.valor < $1.valor }),
+              let mediana = Geometria.mediana(perfil.map(\.valor)),
+              pico.valor >= minSaltoAro, pico.valor >= 3 * max(mediana, 1) else { return nil }
+
+        // Un aro grueso da dos saltos (lente→aro y aro→piel): se toma el primero, hasta 6 mm por encima del pico.
+        let desde = Double(pico.y) - px(6)
+        let borde = perfil.first { Double($0.y) >= desde && $0.valor >= pico.valor * 0.5 } ?? pico
+        return Double(borde.y)
+    }
+
+    /// Salto medio mínimo de luminancia (0–255) para considerar que una fila es el borde de un aro.
+    /// Una ojera marcada da saltos de unos 15; un aro oscuro sobre la piel, de 60 a 100.
+    public static let minSaltoAro = 25.0
+
+    /// Bordes inferiores de los dos aros, o nil si no se detecta la montura.
+    /// Exige que aparezcan en los dos ojos y que las alturas resultantes no difieran más de 5 mm.
+    public static func bordesInferioresAros(en imagen: ImagenGris, pupilaDerecha d: Punto, pupilaIzquierda i: Punto,
+                                            mmPorPx k: Double) -> ParOjos? {
+        guard let bd = bordeInferiorAro(en: imagen, pupila: d, mmPorPx: k),
+              let bi = bordeInferiorAro(en: imagen, pupila: i, mmPorPx: k),
+              abs((bd - d.y) - (bi - i.y)) * k <= 5 else { return nil }
+        return ParOjos(derecho: bd, izquierdo: bi)
+    }
 }

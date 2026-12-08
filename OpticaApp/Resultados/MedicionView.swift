@@ -37,8 +37,9 @@ struct MedicionView: View {
                     FotoMedicionView(sesion: sesion, foto: foto, editando: editando)
                         .frame(maxHeight: 360)
 
-                    if let aviso = sesion.registro.captura(foto)?.avisoInclinacionLateral {
-                        Label(aviso, systemImage: "exclamationmark.triangle.fill")
+                    let captura = sesion.registro.captura(foto)
+                    ForEach([captura?.avisoSinMontura, captura?.avisoInclinacionLateral].compactMap { $0 }, id: \.self) {
+                        Label($0, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
 

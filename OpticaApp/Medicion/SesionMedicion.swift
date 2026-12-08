@@ -94,6 +94,7 @@ final class SesionMedicion: Identifiable {
             var aro = captura.marcas.aro(ojo)
             aro[borde] = borde.esVertical ? x : y
             captura.marcas.fijarAro(ojo, aro)
+            captura.monturaDetectada = nil   // el óptico ya colocó el aro a mano: el aviso deja de aplicar
         }
         registro.fijarCaptura(captura, foto)
     }
