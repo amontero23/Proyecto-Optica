@@ -38,7 +38,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "2"
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "0.1.0"
-        # Número de build: subirlo (2, 3, …) antes de cada subida a TestFlight.
+        # Número de build: en Xcode Cloud lo sustituye ci_scripts/ci_post_clone.sh por CI_BUILD_NUMBER.
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # icono común del grupo (GLD) para todas las marcas
         CODE_SIGN_STYLE: Automatic

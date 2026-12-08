@@ -14,9 +14,14 @@ funcional. No hay que copiar su marca ni sus textos.
 
 El equipo de destino es el iPad Pro 11" de 4.ª gen. (iPad14,3, chip M2) con cámara frontal TrueDepth.
 **El código se edita en Windows**, donde la app no se puede compilar: solo `MedicionCore` (Foundation puro) se
-puede probar fuera de Xcode. La app se compila y se ejecuta en una Mac remota de **MacinCloud** (desde el
-29-11-2026 ya compila y arranca). Como esa Mac no tiene el iPad conectado por cable, para probar la captura en el
-dispositivo real hay que instalarla por TestFlight o por distribución ad hoc.
+puede probar fuera de Xcode.
+
+**Compilación y distribución con Xcode Cloud** (desde el 07-12-2026): cada push a `main` lanza el workflow
+«Default». Ese workflow ejecuta `ci_scripts/ci_post_clone.sh`, que instala XcodeGen, genera el `.xcodeproj` y fija
+`CURRENT_PROJECT_VERSION` a `CI_BUILD_NUMBER`. Después archiva la app y la envía a TestFlight (Internal Testing).
+El 08-12-2026 se probó por primera vez en el iPad real y funcionó. No hay dispositivos registrados en el portal,
+así que no hay distribución ad hoc. Para depurar con Xcode sigue disponible una Mac remota de MacinCloud, pero
+el iPad no se puede conectar a ella por cable.
 
 ## Comandos
 
@@ -28,6 +33,9 @@ swift test --filter CalculadoraMedicionTests/testProgresivoConFotoDeCercaReprodu
 # En la Mac: generar el proyecto de Xcode (no se versiona) y abrirlo
 xcodegen generate && open OpticaMedicion.xcodeproj
 ```
+
+Para llevar un cambio al iPad: commit y push a `main`; Xcode Cloud compila y el build aparece en TestFlight a los
+pocos minutos. No hay que subir el número de build a mano.
 
 La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth.
 
