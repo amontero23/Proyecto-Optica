@@ -81,7 +81,3 @@ struct MedicionesView: View {
         try? contexto.save()
     }
 }
-
-extension TipoSesion: Identifiable {
-    public var id: String { rawValue }
-}

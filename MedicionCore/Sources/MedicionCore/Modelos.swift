@@ -193,10 +193,12 @@ public enum TipoFoto: String, Codable, CaseIterable, Sendable {
 }
 
 /// Tipo de sesión: qué fotos hay que tomar.
-public enum TipoSesion: String, Codable, CaseIterable, Sendable {
+public enum TipoSesion: String, Codable, CaseIterable, Identifiable, Sendable {
     case lejos
     case cerca
     case progresivo
+
+    public var id: String { rawValue }
 
     public var nombre: String {
         switch self {
