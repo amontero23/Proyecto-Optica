@@ -160,10 +160,13 @@ final class CapturaController: NSObject, ARSessionDelegate {
         let grande = max(ancho, alto), pequeno = min(ancho, alto)
         let salida = interfaz.isLandscape ? CGSize(width: grande, height: pequeno) : CGSize(width: pequeno, height: grande)
 
-        // displayTransform pone la imagen vertical para la orientación actual. Si además la refleja
-        // (cámara frontal), se deshace el espejo para que el ojo derecho del cliente quede a la izquierda.
+        // displayTransform pone la imagen vertical para la orientación actual, pero con la cámara frontal el
+        // resultado queda en espejo. Validado en el iPad el 08-12-2026: sin este reflejo, un texto se leía al
+        // revés y la mano que tapaba el ojo derecho salía a la derecha de la imagen. Se refleja (si el determinante
+        // es positivo, es decir, si displayTransform no lo hizo ya) para que el ojo derecho del cliente quede
+        // a la izquierda, como al mirarlo de frente.
         var t = frame.displayTransform(for: interfaz, viewportSize: salida)
-        if t.a * t.d - t.b * t.c < 0 {
+        if t.a * t.d - t.b * t.c > 0 {
             t = t.concatenating(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 1, ty: 0))
         }
 

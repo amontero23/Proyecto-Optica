@@ -88,8 +88,9 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 
 - Las coordenadas están en píxeles de la **imagen orientada**: vertical, **sin espejo**, con origen arriba a la
   izquierda. El ojo derecho del cliente queda a la izquierda de la imagen. Se obtiene con `displayTransform` de
-  ARKit, deshaciendo el espejo si el determinante es negativo. El mapa de profundidad se reorienta con la misma
-  transformación.
+  ARKit más un reflejo horizontal cuando su determinante es positivo: sin él la imagen salía en espejo (validado en
+  el iPad el 08-12-2026 con un texto y con la mano tapando el ojo derecho). El mapa de profundidad se reorienta con
+  la misma transformación.
 - Escala: `mmPorPx = profundidad del plano de la montura / focal`. La profundidad es la mediana de TrueDepth en los
   bordes de los aros, o los centros de ojo de ARKit menos 25 mm si no hay mapa.
 - DNP se mide del centro del puente (punto medio de los bordes nasales) a la pupila. Altura se mide de la pupila al
@@ -100,8 +101,8 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 - El ángulo pantoscópico es la inclinación del marco medida con profundidad más la inclinación de la cámara
   (gravedad, `-g.z`). La distancia de vértice es el centro de rotación (centro del ojo ARKit − profundidad del aro de ese ojo, para
   que el giro de cabeza no lo descompense) menos 13,5 mm.
-- Pendiente de validar en el dispositivo: el signo del giro de cabeza (`GeometriaCabeza.yawGrados`) y que la imagen
-  salga sin espejo. Si D/I aparecen cambiados, hay que revisar `CapturaController.capturar()`. En la interfaz existe
+- Pendiente de validar en el dispositivo: el signo del giro de cabeza (`GeometriaCabeza.yawGrados`), ahora que la
+  imagen ya sale sin espejo. Las mediciones guardadas antes del 08-12-2026 tienen D/I cambiados; se corrigen con
   el botón «Intercambiar D/I».
 
 ## Términos del dominio

@@ -43,21 +43,21 @@ struct CapturaView: View {
                     GuiaEncuadre(rect: guia, alineado: alineado)
                 }
 
-                // En vertical la cámara frontal queda arriba al centro: el cliente debe mirar ahí.
-                if fotoActual == .cerca, vertical {
-                    PuntoFijacion()
-                        .frame(maxHeight: .infinity, alignment: .top)
-                }
-
                 VStack(spacing: 12) {
-                    barraSuperior
+                    // En la foto de cerca el centro de la barra queda bajo la cámara: ahí va el punto de fijación,
+                    // así que el título pasa al recuadro de instrucciones.
+                    barraSuperior(conTitulo: !puntoVisible(vertical: vertical))
 
-                    Text(instruccion)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .padding(12)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                        .padding(.top, fotoActual == .cerca && vertical ? 60 : 0)
+                    VStack(spacing: 4) {
+                        if puntoVisible(vertical: vertical) {
+                            Text(titulo).font(.subheadline.bold())
+                        }
+                        Text(instruccion).font(.headline)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(12)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.top, puntoVisible(vertical: vertical) ? 70 : 0)
 
                     Spacer()
 
@@ -79,6 +79,14 @@ struct CapturaView: View {
                         botonCaptura(lateral: true, listo: listo, habilitado: habilitado)
                     }
                     .padding(.horizontal, 12)
+                }
+
+                // En vertical la cámara frontal queda arriba al centro: el cliente debe mirar ahí.
+                // Se dibuja después de todo lo demás para que nada lo tape.
+                if puntoVisible(vertical: vertical) {
+                    PuntoFijacion()
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 4)
                 }
 
                 if mostrandoTransicion { transicion }
@@ -132,17 +140,25 @@ struct CapturaView: View {
 
     // MARK: Partes
 
-    private var barraSuperior: some View {
+    private func puntoVisible(vertical: Bool) -> Bool { fotoActual == .cerca && vertical }
+
+    private var titulo: String {
+        pasos.count > 1 ? "Foto \(paso + 1) de \(pasos.count): \(fotoActual.nombre)" : tipoSesion.nombre
+    }
+
+    private func barraSuperior(conTitulo: Bool) -> some View {
         HStack {
             Button("Cancelar") { alTerminar(nil) }
                 .buttonStyle(.borderedProminent)
                 .tint(.black.opacity(0.6))
             Spacer()
-            Text(pasos.count > 1 ? "Foto \(paso + 1) de \(pasos.count): \(fotoActual.nombre)" : tipoSesion.nombre)
-                .font(.headline)
-                .padding(10)
-                .background(.thinMaterial, in: Capsule())
-            Spacer()
+            if conTitulo {
+                Text(titulo)
+                    .font(.headline)
+                    .padding(10)
+                    .background(.thinMaterial, in: Capsule())
+                Spacer()
+            }
             if let d = controlador.distanciaMM {
                 Text("\(Int(d.rounded())) mm")
                     .monospacedDigit()
