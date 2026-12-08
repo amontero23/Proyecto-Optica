@@ -68,14 +68,23 @@ extension CapturaMedicion {
 
     var mmPorPx: Double { profundidadPlanoMM / focalPx }
 
+    /// Profundidad del plano de un solo aro: mediana de sus bordes, o `porDefecto` si no hay muestras.
+    private func profundidadAro(_ ojo: Ojo, porDefecto: Double) -> Double {
+        let muestras = BordeAro.allCases.compactMap { profundidad(en: marcas.aro(ojo).puntoMedio($0)) }
+        return Geometria.mediana(muestras) ?? porDefecto
+    }
+
     var datosSensor: DatosSensor {
         let z = profundidadPlanoMM
         let k = z / focalPx
 
-        // Centro de rotación: centro del globo ocular (ARKit) menos el plano de la montura.
+        // Centro de rotación: centro del globo ocular (ARKit) menos el plano de la montura delante de ese ojo.
+        // Se usa la profundidad del aro de cada ojo: con la cabeza girada un ojo queda más cerca que el otro, y
+        // restar a los dos el mismo plano reparte esa diferencia entre ellos.
         var erc: ParOjos?
         if let ojos = profundidadOjosMM {
-            let valor = ParOjos(derecho: ojos.derecho - z, izquierdo: ojos.izquierdo - z)
+            let valor = ParOjos(derecho: ojos.derecho - profundidadAro(.derecho, porDefecto: z),
+                                izquierdo: ojos.izquierdo - profundidadAro(.izquierdo, porDefecto: z))
             if (15...35).contains(valor.derecho), (15...35).contains(valor.izquierdo) { erc = valor }
         }
 

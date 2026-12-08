@@ -93,7 +93,8 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   Por eso ahí no se corrige el paralaje por giro de cabeza, solo el escorzo (coseno). El ángulo pantoscópico
   solo se toma de la foto de lejos.
 - El ángulo pantoscópico es la inclinación del marco medida con profundidad más la inclinación de la cámara
-  (gravedad, `-g.z`). La distancia de vértice es el centro de rotación (centro del ojo ARKit − plano) menos 13,5 mm.
+  (gravedad, `-g.z`). La distancia de vértice es el centro de rotación (centro del ojo ARKit − profundidad del aro de ese ojo, para
+  que el giro de cabeza no lo descompense) menos 13,5 mm.
 - Pendiente de validar en el dispositivo: el signo del giro de cabeza (`GeometriaCabeza.yawGrados`) y que la imagen
   salga sin espejo. Si D/I aparecen cambiados, hay que revisar `CapturaController.capturar()`. En la interfaz existe
   el botón «Intercambiar D/I».
