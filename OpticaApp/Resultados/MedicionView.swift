@@ -14,6 +14,8 @@ struct MedicionView: View {
     @State private var pidiendoNombre = false
     @State private var nombre = ""
     @State private var error: String?
+    /// Foto que se está repitiendo (abre la captura solo para ella).
+    @State private var repitiendo: TipoFoto?
 
     init(sesion: SesionMedicion) {
         _sesion = Bindable(sesion)
@@ -62,11 +64,24 @@ struct MedicionView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button(editando ? "Listo" : "Modificar") { editando.toggle() }
                     Button("Intercambiar D/I") { sesion.intercambiarOjos(en: foto) }
+                    Button {
+                        editando = false
+                        repitiendo = foto
+                    } label: {
+                        Label("Repetir foto de \(foto.nombre.lowercased())", systemImage: "camera.rotate")
+                            .labelStyle(.titleAndIcon)
+                    }
                     Button("Guardar") {
                         nombre = sesion.registro.cliente
                         pidiendoNombre = true
                     }
                     .buttonStyle(.borderedProminent)
+                }
+            }
+            .fullScreenCover(item: $repitiendo) { repetida in
+                CapturaView(tipoSesion: sesion.registro.tipoSesion, soloFoto: repetida) { fotos in
+                    if let nueva = fotos?[repetida] { sesion.repetirFoto(repetida, con: nueva) }
+                    repitiendo = nil
                 }
             }
             .alert("Guardar medición", isPresented: $pidiendoNombre) {

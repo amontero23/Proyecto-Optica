@@ -183,11 +183,13 @@ public struct MarcasImagen: Codable, Equatable, Sendable {
 }
 
 /// Cada foto de una sesión.
-public enum TipoFoto: String, Codable, CaseIterable, Sendable {
-    /// iPad en horizontal a la altura de los ojos; el cliente mira al frente.
+public enum TipoFoto: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// iPad a la altura de los ojos, en horizontal o en vertical; el cliente mira al frente.
     case lejos
     /// El cliente sostiene el iPad en vertical en posición de lectura y mira a la cámara.
     case cerca
+
+    public var id: String { rawValue }
 
     public var nombre: String { self == .lejos ? "Lejos" : "Cerca" }
 }

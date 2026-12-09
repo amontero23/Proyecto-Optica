@@ -6,8 +6,10 @@ import MedicionCore
 /// Toma las fotos de una sesión en orden (lejos y/o cerca) con guía de posición y orientación.
 struct CapturaView: View {
     let tipoSesion: TipoSesion
-    /// Devuelve la sesión con todas sus fotos, o nil si se cancela.
-    let alTerminar: (SesionMedicion?) -> Void
+    /// Si se indica, solo se toma esa foto (para repetirla desde los resultados).
+    var soloFoto: TipoFoto? = nil
+    /// Devuelve las fotos tomadas, o nil si se cancela.
+    let alTerminar: ([TipoFoto: FotoProcesada]?) -> Void
 
     @State private var controlador = CapturaController()
     @State private var paso = 0
@@ -27,13 +29,15 @@ struct CapturaView: View {
 
     static let segundosCuentaAtras = 3
 
-    private var pasos: [TipoFoto] { tipoSesion.fotos }
+    private var pasos: [TipoFoto] { soloFoto.map { [$0] } ?? tipoSesion.fotos }
     private var fotoActual: TipoFoto { pasos[paso] }
 
     var body: some View {
         GeometryReader { geo in
             let vertical = geo.size.height > geo.size.width
-            let orientacionCorrecta = (fotoActual == .cerca) == vertical
+            // Cerca exige vertical (posición de lectura). Lejos admite las dos: lo que importa es que la cámara
+            // quede a la altura de los ojos y el iPad sin inclinar.
+            let orientacionCorrecta = fotoActual == .lejos || vertical
             let guia = rectanguloGuia(en: geo.size, vertical: vertical)
             // La vista AR ocupa toda la pantalla; la geometría excluye las zonas seguras.
             let origen = geo.frame(in: .global).origin
@@ -157,7 +161,8 @@ struct CapturaView: View {
     // MARK: Partes
 
     private var titulo: String {
-        pasos.count > 1 ? "Foto \(paso + 1) de \(pasos.count): \(fotoActual.nombre)" : tipoSesion.nombre
+        if soloFoto != nil { return "Repetir foto de \(fotoActual.nombre.lowercased())" }
+        return pasos.count > 1 ? "Foto \(paso + 1) de \(pasos.count): \(fotoActual.nombre)" : tipoSesion.nombre
     }
 
     private func barraSuperior(conTitulo: Bool) -> some View {
@@ -197,8 +202,8 @@ struct CapturaView: View {
     private var instruccion: String {
         switch fotoActual {
         case .lejos:
-            return "iPad en horizontal, a la altura de los ojos del cliente. Sus ojos, sobre la línea de la guía; "
-                + "mira el punto junto a la cámara con la cabeza recta."
+            return "iPad en horizontal o vertical, sin inclinarlo, con la cámara a la altura de los ojos del cliente. "
+                + "Sus ojos, sobre la línea de la guía; mira el punto junto a la cámara con la cabeza recta."
         case .cerca:
             return "Da el iPad al cliente en vertical, sostenido como para leer. Debe mirar el punto junto a la cámara."
         }
@@ -221,7 +226,7 @@ struct CapturaView: View {
 
     @ViewBuilder
     private func avisos(orientacionCorrecta: Bool, desalineado: Bool) -> some View {
-        let textos = (orientacionCorrecta ? [] : [fotoActual == .cerca ? "Gira el iPad en vertical." : "Gira el iPad en horizontal."])
+        let textos = (orientacionCorrecta ? [] : ["Gira el iPad en vertical."])
             + controlador.avisos.map(\.mensaje)
             + (controlador.avisos.contains(.pocaLuz) && !flashPantalla ? ["Puedes activar el flash de pantalla."] : [])
             + (orientacionCorrecta && desalineado ? ["Centra los ojos del cliente sobre la línea de la guía."] : [])
@@ -331,7 +336,7 @@ struct CapturaView: View {
         if paso + 1 < pasos.count {
             mostrandoTransicion = true
         } else {
-            alTerminar(SesionMedicion(tipoSesion: tipoSesion, fotos: fotos))
+            alTerminar(fotos)
         }
     }
 }

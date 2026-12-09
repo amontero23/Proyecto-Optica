@@ -53,8 +53,8 @@ struct MedicionesView: View {
             sesionAbierta = sesionPendiente
             sesionPendiente = nil
         }) { tipo in
-            CapturaView(tipoSesion: tipo) { sesion in
-                sesionPendiente = sesion
+            CapturaView(tipoSesion: tipo) { fotos in
+                sesionPendiente = fotos.map { SesionMedicion(tipoSesion: tipo, fotos: $0) }
                 tipoCaptura = nil
             }
         }

@@ -58,7 +58,8 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   principal; el `enum Marca` es una solución temporal hasta entonces.
 - **Sesiones** (`TipoSesion`): lejos, cerca o progresivo (lejos + cerca). Cada una define qué fotos (`TipoFoto`)
   se toman y en qué orden:
-  - La foto de **lejos** se toma con el iPad en horizontal, a la altura de los ojos.
+  - La foto de **lejos** se toma con el iPad en horizontal o en vertical (el óptico elige), sin inclinarlo y con
+    la cámara a la altura de los ojos.
   - La de **cerca** se toma con el iPad en vertical, sostenido por el cliente como para leer, mirando el punto
     junto a la cámara.
   - Con foto de cerca, la DNP y la altura de cerca se **miden**, el inset es DNP lejos − DNP cerca y la
@@ -84,7 +85,8 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   4. `SesionMedicion` (`@Observable`) guarda las imágenes y el `RegistroMedicion`, y recalcula con
      `CalculadoraMedicion.calcular(lejos:cerca:parametros:)` cada vez que cambia algo.
   5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView`, con asas arrastrables en
-     modo «Modificar», y `PanelesResultadosView`.
+     modo «Modificar», y `PanelesResultadosView`. «Repetir foto» abre `CapturaView` con `soloFoto` y sustituye esa
+     foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al guardar se reescribe su JPEG).
 - `RegistroMedicion` guarda los datos de entrada: el tipo de sesión, los parámetros y una `CapturaMedicion` por
   foto (marcas, focal, mapa de profundidad y pose). No guarda los resultados, que siempre se recalculan. Se
   guarda como JSON dentro de `MedicionGuardada`, junto con un JPEG por foto.

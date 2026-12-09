@@ -35,6 +35,8 @@ final class SesionMedicion: Identifiable {
     private(set) var imagenes: [TipoFoto: UIImage]
     var registro: RegistroMedicion
     @ObservationIgnored var guardada: MedicionGuardada?
+    /// Fotos repetidas desde que se abrió la medición: al guardar hay que reescribir su JPEG.
+    @ObservationIgnored private var fotosRepetidas: Set<TipoFoto> = []
 
     init(tipoSesion: TipoSesion, fotos: [TipoFoto: FotoProcesada]) {
         imagenes = fotos.mapValues(\.imagen)
@@ -105,15 +107,26 @@ final class SesionMedicion: Identifiable {
         registro.fijarCaptura(captura, foto)
     }
 
+    /// Sustituye una foto por otra recién tomada. Se pierden los ajustes manuales de esa foto; la otra foto
+    /// y los parámetros se conservan.
+    func repetirFoto(_ foto: TipoFoto, con nueva: FotoProcesada) {
+        imagenes[foto] = nueva.imagen
+        registro.fijarCaptura(nueva.captura, foto)
+        fotosRepetidas.insert(foto)
+    }
+
     // MARK: Guardado
 
     func guardar(en contexto: ModelContext) throws {
         let datos = try JSONEncoder().encode(registro)
+        let jpeg = { (foto: TipoFoto) -> Data? in self.imagenes[foto]?.jpegData(compressionQuality: 0.92) }
         if let g = guardada {
             g.cliente = registro.cliente
             g.datos = datos
+            if fotosRepetidas.contains(.lejos) { g.imagenLejosJPEG = jpeg(.lejos) }
+            if fotosRepetidas.contains(.cerca) { g.imagenCercaJPEG = jpeg(.cerca) }
+            fotosRepetidas = []
         } else {
-            let jpeg = { (foto: TipoFoto) -> Data? in self.imagenes[foto]?.jpegData(compressionQuality: 0.92) }
             let g = MedicionGuardada(fecha: .now, cliente: registro.cliente, tipoSesion: registro.tipoSesion,
                                      imagenLejosJPEG: jpeg(.lejos), imagenCercaJPEG: jpeg(.cerca), datos: datos)
             contexto.insert(g)
