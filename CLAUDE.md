@@ -99,9 +99,11 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   el iPad el 08-12-2026 con un texto y con la mano tapando el ojo derecho). El mapa de profundidad se reorienta con
   la misma transformación.
 - Escala: `mmPorPx = profundidad del plano de la montura / focal`. La profundidad del plano es la mediana de los
-  ocho bordes de los aros; la de cada borde, el percentil 20 de TrueDepth a lo largo de su tramo central
-  (`profundidadBorde`): sobre la línea del borde se mezcla lo que hay detrás del aro (ojo a través de la lente,
-  mejilla, pelo), siempre más lejos. Sin mapa, centros de ojo de ARKit menos 25 mm.
+  ocho bordes de los aros; la de cada borde, la mediana de TrueDepth en cinco puntos de su tramo central
+  (`profundidadBorde`). Se probó el percentil 20 y atrapaba nariz y cejas (centro de rotación 38–47 mm). Sin
+  mapa, centros de ojo de ARKit menos 25 mm. Con monturas metálicas finas el aro es más estrecho que la
+  resolución de TrueDepth: la curva y la inclinación medidas se descartan por encima de 20°
+  (`CalculadoraMedicion.curvaMedida` / `anguloPantoscopicoMedido`).
 - **Foto de lejos**: la montura se mide en su plano, pero las pupilas están `vértice + 3 mm` más atrás y miran la
   cámara (a ~40 cm), no el infinito. Las coordenadas de pupila respecto al centro óptico (centro de la imagen) se
   multiplican por `Geometria.factorPupilaLejos` (plano de la pupila × convergencia, cada parte desactivable en
@@ -116,9 +118,13 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 - El ángulo pantoscópico es la inclinación del marco medida con profundidad más la inclinación de la cámara
   (gravedad, `-g.z`). La distancia de vértice es el centro de rotación (centro del ojo ARKit − profundidad del aro de ese ojo, para
   que el giro de cabeza no lo descompense) menos 13,5 mm.
-- Pendiente de validar en el dispositivo: el signo del giro de cabeza (`GeometriaCabeza.yawGrados`), ahora que la
-  imagen ya sale sin espejo. Las mediciones guardadas antes del 08-12-2026 tienen D/I cambiados; se corrigen con
-  el botón «Intercambiar D/I».
+- Giro de cabeza (`yawCabezaGrados`): positivo hacia la derecha del cliente. Al girar, la montura se desplaza en
+  la imagen hacia ese ojo y su DNP se acorta. Como el cliente sigue mirando la cámara, la pupila se ve donde su
+  centro de rotación, así que el paralaje usa la distancia montura→centro de rotación (vértice + 13,5), no
+  montura→pupila. Signo validado en el iPad el 08-12-2026 (giro de 4,4° a la derecha: sin corregir D 27,2 /
+  I 30,2; con la cabeza recta D ≈ I).
+- Las mediciones guardadas antes del 08-12-2026 tienen D/I cambiados por el espejo; se corrigen con el botón
+  «Intercambiar D/I».
 
 ## Términos del dominio
 

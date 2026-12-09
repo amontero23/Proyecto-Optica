@@ -13,6 +13,19 @@ public enum CalculadoraMedicion {
         return ConstantesOpticas.verticePorDefectoMM
     }
 
+    /// Ángulo pantoscópico medido en una foto de lejos, o nil si no hay medida o la inclinación del aro es
+    /// imposible (más de `maxInclinacionMarcoGrados`).
+    public static func anguloPantoscopicoMedido(sensor: DatosSensor) -> Double? {
+        guard let i = sensor.inclinacionMarcoGrados, abs(i) <= ConstantesOpticas.maxInclinacionMarcoGrados else { return nil }
+        return Geometria.anguloPantoscopico(inclinacionMarcoGrados: i, pitchCamaraGrados: sensor.pitchCamaraGrados)
+    }
+
+    /// Curva medida, o nil si no hay medida o es imposible (más de `maxCurvaMedidaGrados`).
+    public static func curvaMedida(sensor: DatosSensor) -> Double? {
+        guard let c = sensor.curvaMedidaGrados, abs(c) <= ConstantesOpticas.maxCurvaMedidaGrados else { return nil }
+        return c
+    }
+
     /// Medidas en milímetros de una sola foto.
     struct MedidasFoto {
         var dnp: ParOjos
@@ -56,8 +69,9 @@ public enum CalculadoraMedicion {
         let c = cos(Geometria.radianes(yaw))
         if parametros.corregirRotacionCabeza, yaw != 0, abs(c) > 0.5 {
             if corregirParalaje {
+                // El cliente mira la cámara: la pupila se ve donde su centro de rotación (ver corregirRotacion).
                 dnp = Geometria.corregirRotacion(dnpProyectada: dnp, yawGrados: yaw,
-                                                 profundidadPupilaMM: vertice + ConstantesOpticas.corneaAPupilaMM)
+                                                 profundidadPupilaMM: vertice + ConstantesOpticas.corneaACentroRotacionMM)
             } else {
                 dnp = dnp.mapear { _, v in v / c }
             }
@@ -109,10 +123,8 @@ public enum CalculadoraMedicion {
         let montura = MedidasMontura(a: a, b: b, puente: mMontura.puente, ed: Geometria.diametroEfectivo(ancho: a, alto: b))
 
         // El pantoscópico solo tiene sentido con la cabeza en posición natural (foto de lejos).
-        let panto = parametros.anguloPantoscopicoManualGrados
-            ?? lejos?.sensor.inclinacionMarcoGrados.map {
-                Geometria.anguloPantoscopico(inclinacionMarcoGrados: $0, pitchCamaraGrados: lejos!.sensor.pitchCamaraGrados)
-            }
+        let panto = parametros.anguloPantoscopicoManualGrados ?? lejos.flatMap { anguloPantoscopicoMedido(sensor: $0.sensor) }
+        let curvaSensor = curvaMedida(sensor: principal.sensor)
 
         return ResultadoMedicion(
             dnpLejos: mLejos?.dnp,
@@ -127,7 +139,7 @@ public enum CalculadoraMedicion {
             montura: montura,
             anguloPantoscopico: panto,
             distanciaVertice: vertice,
-            curva: parametros.curvaManualGrados ?? principal.sensor.curvaMedidaGrados
+            curva: parametros.curvaManualGrados ?? curvaSensor
         )
     }
 

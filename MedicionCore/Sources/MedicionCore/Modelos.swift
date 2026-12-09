@@ -312,7 +312,8 @@ public struct DatosSensor: Codable, Equatable, Sendable {
     public var pitchCamaraGrados: Double
     /// Curva (galbo) medida con profundidad: positivo si el borde temporal queda más lejos que el nasal.
     public var curvaMedidaGrados: Double?
-    /// Giro de la cabeza alrededor del eje vertical, según el modelo de `Geometria.proyectarConRotacion`.
+    /// Giro de la cabeza alrededor del eje vertical: positivo hacia la derecha del cliente
+    /// (ver `Geometria.proyectarConRotacion`).
     public var yawCabezaGrados: Double
     /// Punto de la imagen por donde pasa el eje de la cámara (centro óptico), en píxeles. Hace falta para
     /// corregir la escala de lejos, que depende de la distancia a ese eje. nil: no se corrige.
@@ -382,4 +383,8 @@ public enum ConstantesOpticas {
     /// Distancia de vértice que se usa si no hay medida ni valor manual.
     public static let verticePorDefectoMM = 12.0
     public static let rangoVerticeMM = 5.0...25.0
+    /// Valores medidos con profundidad por encima de estos límites se descartan (las monturas oftálmicas tienen
+    /// curvas de 0–15° y ángulos pantoscópicos de 0–15°): suelen salir de medir lo que hay detrás del aro.
+    public static let maxCurvaMedidaGrados = 20.0
+    public static let maxInclinacionMarcoGrados = 20.0
 }

@@ -195,6 +195,16 @@ final class CalculadoraMedicionTests: XCTestCase {
         XCTAssertEqual(vista.suma, real.suma * cos(Geometria.radianes(4)), accuracy: 1e-9)
     }
 
+    /// Prueba en el iPad (08-12-2026): cabeza girada 4,4° hacia la derecha del cliente; sin corregir salía
+    /// D 27,2 / I 30,2, y con la cabeza recta D ≈ I. La corrección tiene que alargar la D y acortar la I.
+    func testGiroHaciaLaDerechaAlargaLaDNPDerecha() {
+        let p = ConstantesOpticas.verticePorDefectoMM + ConstantesOpticas.corneaACentroRotacionMM
+        let c = Geometria.corregirRotacion(dnpProyectada: ParOjos(derecho: 27.2, izquierdo: 30.2),
+                                           yawGrados: 4.4, profundidadPupilaMM: p)
+        XCTAssertEqual(c.derecho, 29.2, accuracy: 0.1)
+        XCTAssertEqual(c.izquierdo, 28.3, accuracy: 0.1)
+    }
+
     func testEnCercaLaRotacionSoloCorrigeElEscorzo() throws {
         var cerca = fotoCerca()
         cerca.sensor.yawCabezaGrados = 10
@@ -209,6 +219,22 @@ final class CalculadoraMedicionTests: XCTestCase {
         XCTAssertEqual(inclinacion, Geometria.grados(atan2(5, 36)), accuracy: 1e-9)
         // Marco vertical visto por una cámara que mira 5° hacia arriba: la inclinación medida es -5°.
         XCTAssertEqual(Geometria.anguloPantoscopico(inclinacionMarcoGrados: -5, pitchCamaraGrados: 5), 0, accuracy: 1e-9)
+    }
+
+    func testCurvaEInclinacionImposiblesSeDescartan() throws {
+        var lejos = fotoLejos()
+        lejos.sensor.curvaMedidaGrados = 36.7
+        lejos.sensor.inclinacionMarcoGrados = 25
+        let descartadas = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: sinRotacion()))
+        XCTAssertNil(descartadas.curva)
+        XCTAssertNil(descartadas.anguloPantoscopico)
+
+        lejos.sensor.curvaMedidaGrados = 6
+        lejos.sensor.inclinacionMarcoGrados = 9
+        lejos.sensor.pitchCamaraGrados = 4
+        let validas = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: sinRotacion()))
+        XCTAssertEqual(validas.curva, 6)
+        XCTAssertEqual(try XCTUnwrap(validas.anguloPantoscopico), 13, accuracy: 1e-9)
     }
 
     func testVerticeDesdeCentroDeRotacion() {

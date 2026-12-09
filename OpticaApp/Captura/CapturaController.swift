@@ -40,8 +40,8 @@ enum ErrorCaptura: LocalizedError {
 /// Geometría de la cabeza respecto a la cámara, a partir de ARKit.
 struct GeometriaCabeza {
     let distanciaMM: Double
-    /// Giro alrededor del eje vertical, con el signo del modelo de `Geometria.proyectarConRotacion`.
-    /// ⚠️ Validar el signo en el dispositivo: girar la cabeza y comprobar que la corrección reduce el error.
+    /// Giro alrededor del eje vertical. Validado en el iPad el 08-12-2026: sale positivo cuando el cliente gira
+    /// la cabeza hacia su derecha, que es el convenio de `Geometria.proyectarConRotacion`.
     let yawGrados: Double
     let pitchGrados: Double
     let profundidadOjosMM: ParOjos

@@ -60,11 +60,14 @@ extension CapturaMedicion {
     }
 
     /// Percentil de las muestras de profundidad que se toma como el aro (ver `profundidadBorde`).
-    static let percentilAro = 0.2
+    /// Se probó el percentil 20 (lo más cercano) y atrapaba la nariz y las cejas: el centro de rotación salía
+    /// 38–47 mm. Con la mediana sale en torno a 27, lo esperable (vértice 12 + 13,5).
+    static let percentilAro = 0.5
 
-    /// Profundidad del aro en uno de sus bordes: percentil bajo de las muestras a lo largo del tramo central del
-    /// borde. Sobre la línea del borde se mezclan el aro y lo que hay detrás (a través de la lente se ve el ojo;
-    /// fuera del aro, la mejilla, la sien o el pelo), que siempre está más lejos. El aro es lo más cercano.
+    /// Profundidad del aro en uno de sus bordes: mediana de las muestras a lo largo del tramo central del borde
+    /// (cinco puntos), más estable que un solo punto. Con monturas metálicas finas el aro es más estrecho que la
+    /// resolución de TrueDepth, así que la curva y la inclinación medidas pueden no ser fiables (se filtran en
+    /// `CalculadoraMedicion`).
     func profundidadBorde(_ aro: Aro, _ borde: BordeAro) -> Double? {
         guard let mapa = profundidad else { return nil }
         let puntos = stride(from: 0.25, through: 0.75, by: 0.125).map { t in

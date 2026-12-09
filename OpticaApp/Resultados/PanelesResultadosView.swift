@@ -91,7 +91,9 @@ struct PanelesResultadosView: View {
                 GridRow {
                     Text("Ángulo pantoscópico")
                     CampoOpcional(valor: $sesion.registro.parametros.anguloPantoscopicoManualGrados,
-                                  medido: sesion.registro.lejos?.datosSensor.inclinacionMarcoGrados == nil ? nil : r.anguloPantoscopico,
+                                  medido: sesion.registro.lejos.flatMap {
+                                      CalculadoraMedicion.anguloPantoscopicoMedido(sensor: $0.datosSensor)
+                                  },
                                   unidad: "°")
                 }
                 GridRow {
@@ -105,7 +107,8 @@ struct PanelesResultadosView: View {
                 GridRow {
                     Text("Curva")
                     CampoOpcional(valor: $sesion.registro.parametros.curvaManualGrados,
-                                  medido: sensorPrincipal?.curvaMedidaGrados, unidad: "°")
+                                  medido: sensorPrincipal.flatMap { CalculadoraMedicion.curvaMedida(sensor: $0) },
+                                  unidad: "°")
                 }
             }
             Text("Deja un campo vacío para usar el valor medido.")

@@ -15,13 +15,16 @@ public enum Geometria {
     }
 
     /// Modelo directo del giro de cabeza (proyección ortográfica).
-    /// Ejes de la cabeza: x hacia la derecha de la imagen, z hacia la cámara, origen en el centro del puente.
-    /// La pupila derecha está en x = -DNP_D y la izquierda en x = +DNP_I, ambas a `profundidadPupilaMM`
-    /// detrás del plano de la montura. Un giro θ alrededor del eje vertical da x' = x·cosθ + z·sinθ.
+    /// `yawGrados` es positivo cuando el cliente gira la cabeza hacia su derecha (`DatosSensor.yawCabezaGrados`).
+    /// `profundidadPupilaMM` es la distancia del plano de la montura al punto que se ve como pupila. Como el
+    /// cliente sigue mirando la cámara al girar la cabeza, la pupila, su centro de rotación y la cámara quedan
+    /// alineados: hay que usar la distancia montura→centro de rotación.
+    /// Al girar hacia su derecha, la montura (más cerca de la cámara) se desplaza en la imagen hacia el ojo
+    /// derecho: la DNP derecha se acorta y la izquierda se alarga. Validado en el iPad el 08-12-2026.
     public static func proyectarConRotacion(dnp: ParOjos, yawGrados: Double, profundidadPupilaMM p: Double) -> ParOjos {
         let t = radianes(yawGrados)
-        return ParOjos(derecho: dnp.derecho * cos(t) + p * sin(t),
-                       izquierdo: dnp.izquierdo * cos(t) - p * sin(t))
+        return ParOjos(derecho: dnp.derecho * cos(t) - p * sin(t),
+                       izquierdo: dnp.izquierdo * cos(t) + p * sin(t))
     }
 
     /// Inversa de `proyectarConRotacion`: recupera las DNP reales a partir de las medidas en la foto.
@@ -29,8 +32,8 @@ public enum Geometria {
         let t = radianes(yawGrados)
         let c = cos(t)
         guard abs(c) > 0.5 else { return d }   // giro absurdo (> 60°): no corregir
-        return ParOjos(derecho: (d.derecho - p * sin(t)) / c,
-                       izquierdo: (d.izquierdo + p * sin(t)) / c)
+        return ParOjos(derecho: (d.derecho + p * sin(t)) / c,
+                       izquierdo: (d.izquierdo - p * sin(t)) / c)
     }
 
     /// Ángulo de un segmento respecto al plano de la imagen, a partir de la profundidad de sus extremos.
