@@ -68,7 +68,10 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 - El flujo es:
   1. `CapturaView` recorre los pasos de la sesión y exige la orientación correcta en cada uno. Muestra una guía
      de encuadre (recuadro con la línea de los ojos, verde cuando los ojos de ARKit proyectados caen sobre ella).
-     En horizontal el botón de captura va a los dos lados, al alcance de los pulgares; en vertical, abajo.
+     El botón de captura va a los dos lados, en la parte baja (a media altura el dedo tapa la cámara, que en
+     horizontal queda en el centro de un lateral). Al pulsarlo hay una cuenta atrás de 3 s, que se muestra bajo
+     el punto «Mire aquí» junto a la cámara (`LadoCamara`). Con el flash de pantalla activado, al disparar la
+     pantalla se pone en blanco con el brillo al máximo durante medio segundo.
   2. `CapturaController` usa ARKit (`ARFaceTrackingConfiguration`) y CoreMotion, valida la pose y la luz con
      límites distintos para lejos y cerca, y copia el frame en un `CapturaCruda`.
   3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
