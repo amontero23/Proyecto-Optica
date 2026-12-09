@@ -33,6 +33,22 @@ public enum CalculadoraMedicion {
 
         var dnp = ParOjos(derecho: abs(puenteX - ref(.derecho).x) * k,
                           izquierdo: abs(ref(.izquierdo).x - puenteX) * k)
+        var altura = ParOjos(derecho: (m.aroDerecho.inferiorY - ref(.derecho).y) * k,
+                             izquierdo: (m.aroIzquierdo.inferiorY - ref(.izquierdo).y) * k)
+
+        // Foto de lejos: la montura se mide en su plano, pero las pupilas con su profundidad y como si miraran al
+        // infinito. Todo se mide respecto al eje de la cámara, porque el factor solo afecta a las pupilas.
+        if corregirParalaje, let c = e.sensor.centroOptico, let z = e.sensor.profundidadPlanoMM {
+            let f = Geometria.factorPupilaLejos(profundidadPlanoMM: z, verticeMM: vertice,
+                                                planoPupila: parametros.escalaPlanoPupila,
+                                                convergencia: parametros.compensarConvergencia)
+            let xPuente = (puenteX - c.x) * k
+            dnp = ParOjos(derecho: abs(xPuente - (ref(.derecho).x - c.x) * k * f),
+                          izquierdo: abs((ref(.izquierdo).x - c.x) * k * f - xPuente))
+            altura = ParOjos(derecho: (m.aroDerecho.inferiorY - c.y) * k - (ref(.derecho).y - c.y) * k * f,
+                             izquierdo: (m.aroIzquierdo.inferiorY - c.y) * k - (ref(.izquierdo).y - c.y) * k * f)
+        }
+
         var anchoAro = ParOjos(derecho: m.aroDerecho.anchoPx * k, izquierdo: m.aroIzquierdo.anchoPx * k)
         var puente = abs(m.aroIzquierdo.nasalX - m.aroDerecho.nasalX) * k
 
@@ -49,8 +65,6 @@ public enum CalculadoraMedicion {
             puente /= c
         }
 
-        let altura = ParOjos(derecho: (m.aroDerecho.inferiorY - ref(.derecho).y) * k,
-                             izquierdo: (m.aroIzquierdo.inferiorY - ref(.izquierdo).y) * k)
         return MedidasFoto(dnp: dnp, altura: altura, anchoAro: anchoAro,
                            altoAro: (m.aroDerecho.altoPx + m.aroIzquierdo.altoPx) / 2 * k, puente: puente)
     }

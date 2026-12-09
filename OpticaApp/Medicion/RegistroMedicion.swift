@@ -59,48 +59,67 @@ extension CapturaMedicion {
         profundidad?.profundidad(en: p, anchoImagen: anchoImagen, altoImagen: altoImagen)
     }
 
-    /// Distancia de la cámara al plano de la montura: mediana de la profundidad en los bordes de los aros.
+    /// Percentil de las muestras de profundidad que se toma como el aro (ver `profundidadBorde`).
+    static let percentilAro = 0.2
+
+    /// Profundidad del aro en uno de sus bordes: percentil bajo de las muestras a lo largo del tramo central del
+    /// borde. Sobre la línea del borde se mezclan el aro y lo que hay detrás (a través de la lente se ve el ojo;
+    /// fuera del aro, la mejilla, la sien o el pelo), que siempre está más lejos. El aro es lo más cercano.
+    func profundidadBorde(_ aro: Aro, _ borde: BordeAro) -> Double? {
+        guard let mapa = profundidad else { return nil }
+        let puntos = stride(from: 0.25, through: 0.75, by: 0.125).map { t in
+            borde.esVertical
+                ? Punto(x: aro[borde], y: aro.superiorY + (aro.inferiorY - aro.superiorY) * t)
+                : Punto(x: aro.nasalX + (aro.temporalX - aro.nasalX) * t, y: aro[borde])
+        }
+        let muestras = puntos.flatMap { mapa.muestras(en: $0, anchoImagen: anchoImagen, altoImagen: altoImagen, radio: 4) }
+        return Geometria.percentil(muestras, Self.percentilAro)
+    }
+
+    /// Distancia de la cámara al plano de la montura: mediana de la profundidad de los ocho bordes de los aros.
     /// Si no hay mapa de profundidad, se estima a partir de los centros de los ojos de ARKit.
     var profundidadPlanoMM: Double {
-        let muestras = Ojo.allCases.flatMap { ojo in
-            BordeAro.allCases.compactMap { profundidad(en: marcas.aro(ojo).puntoMedio($0)) }
-        }
-        if let z = Geometria.mediana(muestras) { return z }
+        let bordes = Ojo.allCases.flatMap { ojo in BordeAro.allCases.compactMap { profundidadBorde(marcas.aro(ojo), $0) } }
+        if let z = Geometria.mediana(bordes) { return z }
         if let ojos = profundidadOjosMM { return ojos.promedio - 25 }
         return 450
     }
 
     var mmPorPx: Double { profundidadPlanoMM / focalPx }
 
-    /// Profundidad del plano de un solo aro: mediana de sus bordes, o `porDefecto` si no hay muestras.
+    /// Profundidad del plano de un solo aro: mediana de sus cuatro bordes, o `porDefecto` si no hay muestras.
     private func profundidadAro(_ ojo: Ojo, porDefecto: Double) -> Double {
-        let muestras = BordeAro.allCases.compactMap { profundidad(en: marcas.aro(ojo).puntoMedio($0)) }
-        return Geometria.mediana(muestras) ?? porDefecto
+        let bordes = BordeAro.allCases.compactMap { profundidadBorde(marcas.aro(ojo), $0) }
+        return Geometria.mediana(bordes) ?? porDefecto
+    }
+
+    /// Centro del globo ocular (ARKit) menos el plano del aro delante de ese ojo, sin filtrar (para diagnóstico).
+    /// Se usa la profundidad del aro de cada ojo: con la cabeza girada un ojo queda más cerca que el otro, y
+    /// restar a los dos el mismo plano reparte esa diferencia entre ellos.
+    var centroRotacionSinFiltrar: ParOjos? {
+        guard let ojos = profundidadOjosMM else { return nil }
+        let z = profundidadPlanoMM
+        return ParOjos(derecho: ojos.derecho - profundidadAro(.derecho, porDefecto: z),
+                       izquierdo: ojos.izquierdo - profundidadAro(.izquierdo, porDefecto: z))
     }
 
     var datosSensor: DatosSensor {
         let z = profundidadPlanoMM
         let k = z / focalPx
 
-        // Centro de rotación: centro del globo ocular (ARKit) menos el plano de la montura delante de ese ojo.
-        // Se usa la profundidad del aro de cada ojo: con la cabeza girada un ojo queda más cerca que el otro, y
-        // restar a los dos el mismo plano reparte esa diferencia entre ellos.
         var erc: ParOjos?
-        if let ojos = profundidadOjosMM {
-            let valor = ParOjos(derecho: ojos.derecho - profundidadAro(.derecho, porDefecto: z),
-                                izquierdo: ojos.izquierdo - profundidadAro(.izquierdo, porDefecto: z))
-            if (15...35).contains(valor.derecho), (15...35).contains(valor.izquierdo) { erc = valor }
-        }
+        if let valor = centroRotacionSinFiltrar,
+           (15...35).contains(valor.derecho), (15...35).contains(valor.izquierdo) { erc = valor }
 
         var inclinaciones: [Double] = []
         var curvas: [Double] = []
         for ojo in Ojo.allCases {
             let aro = marcas.aro(ojo)
-            if let sup = profundidad(en: aro.puntoMedio(.superior)), let inf = profundidad(en: aro.puntoMedio(.inferior)) {
+            if let sup = profundidadBorde(aro, .superior), let inf = profundidadBorde(aro, .inferior) {
                 inclinaciones.append(Geometria.inclinacion(profundidadInicioMM: sup, profundidadFinMM: inf,
                                                            separacionMM: aro.altoPx * k))
             }
-            if let nas = profundidad(en: aro.puntoMedio(.nasal)), let tem = profundidad(en: aro.puntoMedio(.temporal)) {
+            if let nas = profundidadBorde(aro, .nasal), let tem = profundidadBorde(aro, .temporal) {
                 curvas.append(Geometria.inclinacion(profundidadInicioMM: nas, profundidadFinMM: tem,
                                                     separacionMM: aro.anchoPx * k))
             }
@@ -113,7 +132,9 @@ extension CapturaMedicion {
                            inclinacionMarcoGrados: promedio(inclinaciones),
                            pitchCamaraGrados: pitchCamaraGrados,
                            curvaMedidaGrados: promedio(curvas),
-                           yawCabezaGrados: yawCabezaGrados)
+                           yawCabezaGrados: yawCabezaGrados,
+                           // El centro óptico real se desvía del centro de la imagen solo unos píxeles.
+                           centroOptico: Punto(x: anchoImagen / 2, y: altoImagen / 2))
     }
 
     var entrada: EntradaFoto { EntradaFoto(marcas: marcas, sensor: datosSensor) }
@@ -187,6 +208,12 @@ struct MapaProfundidad: Codable {
 
     /// Mediana de la profundidad válida alrededor de un punto de la imagen.
     func profundidad(en p: Punto, anchoImagen: Double, altoImagen: Double, radio: Int = 3) -> Double? {
+        Geometria.mediana(muestras(en: p, anchoImagen: anchoImagen, altoImagen: altoImagen, radio: radio))
+    }
+
+    /// Profundidades válidas (mm) en un cuadrado de lado 2·radio+1 alrededor de un punto de la imagen.
+    func muestras(en p: Punto, anchoImagen: Double, altoImagen: Double, radio: Int) -> [Double] {
+        guard p.x.isFinite, p.y.isFinite, anchoImagen > 0, altoImagen > 0 else { return [] }
         let x = Int(p.x / anchoImagen * Double(ancho))
         let y = Int(p.y / altoImagen * Double(alto))
         var muestras: [Double] = []
@@ -198,6 +225,6 @@ struct MapaProfundidad: Codable {
                 if v.isFinite, v > 100, v < 2000 { muestras.append(Double(v)) }
             }
         }
-        return Geometria.mediana(muestras)
+        return muestras
     }
 }

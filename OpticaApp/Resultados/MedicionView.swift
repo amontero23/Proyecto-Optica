@@ -153,6 +153,11 @@ struct OpcionesMedicionView: View {
             .fixedSize()
         Toggle("Corrección de rotación de la cabeza", isOn: $sesion.registro.parametros.corregirRotacionCabeza)
             .fixedSize()
+        // Foto de lejos: las pupilas están detrás de la montura y miran la cámara, no el infinito.
+        Toggle("Lejos: escala en el plano de la pupila", isOn: $sesion.registro.parametros.escalaPlanoPupila)
+            .fixedSize()
+        Toggle("Lejos: compensar la convergencia", isOn: $sesion.registro.parametros.compensarConvergencia)
+            .fixedSize()
 
         if let captura = sesion.registro.captura(foto) {
             VStack(alignment: .leading, spacing: 2) {
@@ -160,6 +165,8 @@ struct OpcionesMedicionView: View {
                 // El ángulo pantoscópico es la suma de estas dos inclinaciones.
                 Text("Inclinación del iPad: \(captura.pitchCamaraGrados, specifier: "%.1f")°  ·  Inclinación del aro (profundidad): \(Self.grados(captura.datosSensor.inclinacionMarcoGrados))")
                 Text("Gafas (Vision): \(captura.confianzaGafas.map { String(format: "%.2f", $0) } ?? "—")  ·  Montura detectada: \(captura.monturaDetectada.map { $0 ? "sí" : "no" } ?? "—")")
+                // Se acepta entre 15 y 35 mm; fuera de ese rango se usa el vértice por defecto.
+                Text("Centro de rotación sin filtrar: \(captura.centroRotacionSinFiltrar.map { String(format: "D %.1f / I %.1f mm", $0.derecho, $0.izquierdo) } ?? "—")")
             }
             .font(.footnote)
             .foregroundStyle(.secondary)

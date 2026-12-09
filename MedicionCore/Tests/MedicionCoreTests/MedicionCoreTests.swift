@@ -80,6 +80,81 @@ final class CalculadoraMedicionTests: XCTestCase {
         XCTAssertEqual(r.montura.a, 53.7, accuracy: 1e-9)
     }
 
+    /// Escena sintética de lejos con una cámara estenopeica: focal 1000 px, centro óptico (960, 720), montura a
+    /// 400 mm y vértice 12 mm (el de por defecto). El puente está 5 mm a la derecha del eje y los centros de
+    /// rotación a 31 y 29 mm de él (DNP reales), 3 mm por encima del eje; el borde inferior del aro, 20 mm por
+    /// debajo (altura real 23). Las pupilas, delante de los centros de rotación, miran a la cámara.
+    func escenaLejos() -> EntradaFoto {
+        let f = 1000.0, c = Punto(x: 960, y: 720), z = 400.0, v = ConstantesOpticas.verticePorDefectoMM
+        let dCRO = z + v + ConstantesOpticas.corneaACentroRotacionMM
+        let r = ConstantesOpticas.corneaACentroRotacionMM - ConstantesOpticas.corneaAPupilaMM
+        func pupila(x: Double, y: Double) -> Punto {
+            let n = (x * x + y * y + dCRO * dCRO).squareRoot()
+            let px = x - r * x / n, py = y - r * y / n, pz = dCRO - r * dCRO / n
+            return Punto(x: c.x + f * px / pz, y: c.y + f * py / pz)
+        }
+        func enMontura(_ mm: Double) -> Double { f * mm / z }
+        let xPuente = 5.0
+        func aro(nasal: Double, temporal: Double) -> Aro {
+            Aro(nasalX: c.x + enMontura(nasal), temporalX: c.x + enMontura(temporal),
+                superiorY: c.y + enMontura(-15), inferiorY: c.y + enMontura(20))
+        }
+        let marcas = MarcasImagen(pupilaDerecha: pupila(x: xPuente - 31, y: -3),
+                                  pupilaIzquierda: pupila(x: xPuente + 29, y: -3),
+                                  aroDerecho: aro(nasal: xPuente - 9, temporal: xPuente - 59),
+                                  aroIzquierdo: aro(nasal: xPuente + 9, temporal: xPuente + 59))
+        return EntradaFoto(marcas: marcas, sensor: DatosSensor(mmPorPx: z / f, profundidadPlanoMM: z, centroOptico: c))
+    }
+
+    func testLejosCorrigePlanoDePupilaYConvergencia() throws {
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: escenaLejos(), cerca: nil, parametros: sinRotacion()))
+        let dnp = try XCTUnwrap(r.dnpLejos), altura = try XCTUnwrap(r.alturaLejos)
+        XCTAssertEqual(dnp.derecho, 31, accuracy: 0.05)
+        XCTAssertEqual(dnp.izquierdo, 29, accuracy: 0.05)
+        XCTAssertEqual(altura.derecho, 23, accuracy: 0.05)
+        XCTAssertEqual(altura.izquierdo, 23, accuracy: 0.05)
+        // La montura está en su plano: no se corrige.
+        XCTAssertEqual(r.montura.puente, 18, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.a, 50, accuracy: 1e-9)
+    }
+
+    func testSinCorreccionesDeLejosLaDistanciaSaleCorta() throws {
+        var p = sinRotacion()
+        p.escalaPlanoPupila = false
+        p.compensarConvergencia = false
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: escenaLejos(), cerca: nil, parametros: p))
+        // A 40 cm, sin las correcciones la distancia pupilar sale un 6 % más corta.
+        XCTAssertEqual(try XCTUnwrap(r.distanciaTotal), 60 * 0.94, accuracy: 0.3)
+    }
+
+    func testFactorPupilaLejos() {
+        let f = { (p: Bool, c: Bool) in
+            Geometria.factorPupilaLejos(profundidadPlanoMM: 400, verticeMM: 12, planoPupila: p, convergencia: c)
+        }
+        XCTAssertEqual(f(false, false), 1)
+        XCTAssertEqual(f(true, false), 415.0 / 400, accuracy: 1e-12)
+        XCTAssertEqual(f(false, true), 425.5 / 415, accuracy: 1e-12)
+        XCTAssertEqual(f(true, true), 415.0 / 400 * 425.5 / 415, accuracy: 1e-12)
+    }
+
+    func testPercentil() {
+        XCTAssertNil(Geometria.percentil([], 0.5))
+        XCTAssertEqual(Geometria.percentil([5, 1, 3], 0.5), 3)
+        XCTAssertEqual(Geometria.percentil([10, 20, 30, 40, 50], 0.2), 18, accuracy: 1e-12)
+        XCTAssertEqual(Geometria.percentil([10, 20], 1), 20)
+    }
+
+    func testParametrosAntiguosSinCamposNuevosSeLeen() throws {
+        let json = #"{"tipoLente":"monofocal","tipoMontura":"pasta","biselMM":0.7,"distanciaLecturaCM":38,"corredorMM":12,"usarReflejoCorneal":true,"corregirRotacionCabeza":false}"#
+        let p = try JSONDecoder().decode(ParametrosMedicion.self, from: Data(json.utf8))
+        XCTAssertEqual(p.tipoLente, .monofocal)
+        XCTAssertEqual(p.distanciaLecturaCM, 38)
+        XCTAssertFalse(p.corregirRotacionCabeza)
+        XCTAssertTrue(p.escalaPlanoPupila)
+        XCTAssertTrue(p.compensarConvergencia)
+        XCTAssertEqual(try JSONDecoder().decode(ParametrosMedicion.self, from: JSONEncoder().encode(p)), p)
+    }
+
     func testSinFotosDevuelveNil() {
         XCTAssertNil(CalculadoraMedicion.calcular(lejos: nil, cerca: nil, parametros: ParametrosMedicion()))
     }

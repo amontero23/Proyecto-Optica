@@ -96,8 +96,16 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   ARKit más un reflejo horizontal cuando su determinante es positivo: sin él la imagen salía en espejo (validado en
   el iPad el 08-12-2026 con un texto y con la mano tapando el ojo derecho). El mapa de profundidad se reorienta con
   la misma transformación.
-- Escala: `mmPorPx = profundidad del plano de la montura / focal`. La profundidad es la mediana de TrueDepth en los
-  bordes de los aros, o los centros de ojo de ARKit menos 25 mm si no hay mapa.
+- Escala: `mmPorPx = profundidad del plano de la montura / focal`. La profundidad del plano es la mediana de los
+  ocho bordes de los aros; la de cada borde, el percentil 20 de TrueDepth a lo largo de su tramo central
+  (`profundidadBorde`): sobre la línea del borde se mezcla lo que hay detrás del aro (ojo a través de la lente,
+  mejilla, pelo), siempre más lejos. Sin mapa, centros de ojo de ARKit menos 25 mm.
+- **Foto de lejos**: la montura se mide en su plano, pero las pupilas están `vértice + 3 mm` más atrás y miran la
+  cámara (a ~40 cm), no el infinito. Las coordenadas de pupila respecto al centro óptico (centro de la imagen) se
+  multiplican por `Geometria.factorPupilaLejos` (plano de la pupila × convergencia, cada parte desactivable en
+  `ParametrosMedicion`). Sin esto la distancia pupilar salía un 5–8 % corta y el inset negativo (prueba del
+  08-12-2026 frente a la app actual). En la foto de cerca no se aplica: ahí importa por dónde cruza la mirada la
+  lente, que está en el plano de la montura.
 - DNP se mide del centro del puente (punto medio de los bordes nasales) a la pupila. Altura se mide de la pupila al
   borde inferior del aro. Cuando no hay foto de cerca, el inset se estima como `DNP·CRO/(lectura+CRO)`.
 - En la foto de cerca el cliente mira a la cámara: pupila, punto de cruce en la lente y cámara quedan alineados.

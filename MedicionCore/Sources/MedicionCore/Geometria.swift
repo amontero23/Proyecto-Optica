@@ -50,6 +50,35 @@ public enum Geometria {
         hypot(ancho, alto)
     }
 
+    /// Factor que convierte una distancia al eje de la cámara medida en el plano de la montura (píxeles × mmPorPx)
+    /// en la posición de la pupila mirando al infinito, en la foto de lejos.
+    /// - planoPupila: la pupila está `vértice + córnea→pupila` detrás de la montura; a esa profundidad, el mismo
+    ///   píxel equivale a más milímetros (factor zPupila / zMontura).
+    /// - convergencia: el cliente mira la cámara, a distancia D del centro de rotación, así que cada pupila se
+    ///   desplaza hacia el eje r·x/D (r: centro de rotación→pupila). Mirando al infinito estaría alineada con el
+    ///   centro de rotación: x_infinito = x_medida · D / (D − r).
+    public static func factorPupilaLejos(profundidadPlanoMM z: Double, verticeMM v: Double,
+                                         planoPupila: Bool, convergencia: Bool) -> Double {
+        guard z > 0 else { return 1 }
+        let zPupila = z + v + ConstantesOpticas.corneaAPupilaMM
+        let dCentroRotacion = z + v + ConstantesOpticas.corneaACentroRotacionMM
+        let r = ConstantesOpticas.corneaACentroRotacionMM - ConstantesOpticas.corneaAPupilaMM
+        var factor = 1.0
+        if planoPupila { factor *= zPupila / z }
+        if convergencia { factor *= dCentroRotacion / (dCentroRotacion - r) }
+        return factor
+    }
+
+    /// Percentil `p` (0–1) con interpolación lineal. nil si no hay valores.
+    public static func percentil(_ valores: [Double], _ p: Double) -> Double? {
+        guard !valores.isEmpty else { return nil }
+        let o = valores.sorted()
+        let posicion = min(max(p, 0), 1) * Double(o.count - 1)
+        let i = Int(posicion.rounded(.down))
+        let j = min(i + 1, o.count - 1)
+        return o[i] + (o[j] - o[i]) * (posicion - Double(i))
+    }
+
     public static func mediana(_ valores: [Double]) -> Double? {
         guard !valores.isEmpty else { return nil }
         let o = valores.sorted()

@@ -264,8 +264,36 @@ public struct ParametrosMedicion: Codable, Equatable, Sendable {
     public var curvaManualGrados: Double?
     public var usarReflejoCorneal: Bool = false
     public var corregirRotacionCabeza: Bool = true
+    /// Foto de lejos: las pupilas están ~15 mm detrás de la montura, así que se escalan con su propia profundidad.
+    public var escalaPlanoPupila: Bool = true
+    /// Foto de lejos: el cliente mira la cámara (a unos 40 cm), no el infinito; se compensa esa convergencia.
+    public var compensarConvergencia: Bool = true
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case tipoLente, tipoMontura, biselMM, distanciaLecturaCM, corredorMM, distanciaVerticeManualMM
+        case anguloPantoscopicoManualGrados, curvaManualGrados, usarReflejoCorneal, corregirRotacionCabeza
+        case escalaPlanoPupila, compensarConvergencia
+    }
+
+    /// Cada campo es opcional al leer, para que las mediciones guardadas antes de añadir uno sigan abriéndose.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ParametrosMedicion()
+        tipoLente = try c.decodeIfPresent(TipoLente.self, forKey: .tipoLente) ?? d.tipoLente
+        tipoMontura = try c.decodeIfPresent(TipoMontura.self, forKey: .tipoMontura) ?? d.tipoMontura
+        biselMM = try c.decodeIfPresent(Double.self, forKey: .biselMM) ?? d.biselMM
+        distanciaLecturaCM = try c.decodeIfPresent(Double.self, forKey: .distanciaLecturaCM) ?? d.distanciaLecturaCM
+        corredorMM = try c.decodeIfPresent(Double.self, forKey: .corredorMM) ?? d.corredorMM
+        distanciaVerticeManualMM = try c.decodeIfPresent(Double.self, forKey: .distanciaVerticeManualMM)
+        anguloPantoscopicoManualGrados = try c.decodeIfPresent(Double.self, forKey: .anguloPantoscopicoManualGrados)
+        curvaManualGrados = try c.decodeIfPresent(Double.self, forKey: .curvaManualGrados)
+        usarReflejoCorneal = try c.decodeIfPresent(Bool.self, forKey: .usarReflejoCorneal) ?? d.usarReflejoCorneal
+        corregirRotacionCabeza = try c.decodeIfPresent(Bool.self, forKey: .corregirRotacionCabeza) ?? d.corregirRotacionCabeza
+        escalaPlanoPupila = try c.decodeIfPresent(Bool.self, forKey: .escalaPlanoPupila) ?? d.escalaPlanoPupila
+        compensarConvergencia = try c.decodeIfPresent(Bool.self, forKey: .compensarConvergencia) ?? d.compensarConvergencia
+    }
 }
 
 /// Datos obtenidos de los sensores en el momento de la captura.
@@ -284,10 +312,13 @@ public struct DatosSensor: Codable, Equatable, Sendable {
     public var curvaMedidaGrados: Double?
     /// Giro de la cabeza alrededor del eje vertical, según el modelo de `Geometria.proyectarConRotacion`.
     public var yawCabezaGrados: Double
+    /// Punto de la imagen por donde pasa el eje de la cámara (centro óptico), en píxeles. Hace falta para
+    /// corregir la escala de lejos, que depende de la distancia a ese eje. nil: no se corrige.
+    public var centroOptico: Punto?
 
     public init(mmPorPx: Double, profundidadPlanoMM: Double? = nil, ercMedidoMM: ParOjos? = nil,
                 inclinacionMarcoGrados: Double? = nil, pitchCamaraGrados: Double = 0,
-                curvaMedidaGrados: Double? = nil, yawCabezaGrados: Double = 0) {
+                curvaMedidaGrados: Double? = nil, yawCabezaGrados: Double = 0, centroOptico: Punto? = nil) {
         self.mmPorPx = mmPorPx
         self.profundidadPlanoMM = profundidadPlanoMM
         self.ercMedidoMM = ercMedidoMM
@@ -295,6 +326,7 @@ public struct DatosSensor: Codable, Equatable, Sendable {
         self.pitchCamaraGrados = pitchCamaraGrados
         self.curvaMedidaGrados = curvaMedidaGrados
         self.yawCabezaGrados = yawCabezaGrados
+        self.centroOptico = centroOptico
     }
 }
 
