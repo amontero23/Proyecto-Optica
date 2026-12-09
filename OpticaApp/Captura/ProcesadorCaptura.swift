@@ -38,6 +38,11 @@ enum ProcesadorCaptura {
             marcas.aroIzquierdo.inferiorY = bordes.izquierdo
         }
 
+        // Montura: el borde inferior solo se ve en monturas con aro completo. El clasificador de Vision reconoce
+        // las gafas por su aspecto general (aro superior, puente, patillas), así que cubre ranuradas y otras.
+        let recorte = Recorte.alrededorDeOjos(pupilaD, pupilaI, anchoImagen: ancho, altoImagen: alto)
+        let gafas = confianzaGafas(en: cg, zona: recorte.rect)
+
         let captura = CapturaMedicion(
             marcas: marcas,
             anchoImagen: ancho,
@@ -46,9 +51,10 @@ enum ProcesadorCaptura {
             profundidadOjosMM: c.profundidadOjosMM,
             pitchCamaraGrados: c.pitchCamaraGrados,
             yawCabezaGrados: c.yawCabezaGrados,
-            recorte: .alrededorDeOjos(pupilaD, pupilaI, anchoImagen: ancho, altoImagen: alto),
+            recorte: recorte,
             profundidad: mapa,
-            monturaDetectada: bordes != nil)
+            monturaDetectada: bordes != nil || (gafas ?? 0) >= umbralGafas,
+            confianzaGafas: gafas)
         return FotoProcesada(imagen: UIImage(cgImage: cg), captura: captura)
     }
 
@@ -119,6 +125,26 @@ enum ProcesadorCaptura {
             .map { Punto(x: Double($0.x), y: Double(tamano.height - $0.y)) }
             .sorted { $0.x < $1.x }
         return (arriba[0], arriba[1])
+    }
+
+    /// Confianza mínima del clasificador para dar la montura por detectada. Provisional: ajustar con la confianza
+    /// que se muestra en las opciones de la medición, con y sin gafas.
+    static let umbralGafas = 0.3
+
+    /// Confianza (0–1) de que haya gafas en la zona de los ojos, según el clasificador general de Vision.
+    /// Las etiquetas cambian entre versiones de iOS, así que se buscan por nombre. nil si no hay ninguna de gafas.
+    static func confianzaGafas(en imagen: CGImage, zona: CGRect) -> Double? {
+        guard let recorte = imagen.cropping(to: zona.integral) else { return nil }
+        let solicitud = VNClassifyImageRequest()
+        guard (try? VNImageRequestHandler(cgImage: recorte, orientation: .up).perform([solicitud])) != nil,
+              let resultados = solicitud.results else { return nil }
+        let confianzas = resultados.filter { esEtiquetaDeGafas($0.identifier) }.map { Double($0.confidence) }
+        return confianzas.max()
+    }
+
+    static func esEtiquetaDeGafas(_ identificador: String) -> Bool {
+        let s = identificador.lowercased()
+        return s.contains("eyeglass") || s.contains("sunglass") || s.contains("spectacle") || s == "glasses"
     }
 
     static func luminancia(_ imagen: CGImage) -> ImagenGris {

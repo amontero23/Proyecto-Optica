@@ -76,8 +76,10 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      límites distintos para lejos y cerca, y copia el frame en un `CapturaCruda`.
   3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
      y genera las marcas iniciales. Busca el borde inferior de los aros
-     (`AnalisisLuminancia.bordesInferioresAros`): si lo encuentra, fija ahí la altura inicial; si no, marca
-     `monturaDetectada = false` y la captura pregunta si repetir la foto. El resultado es un `FotoProcesada`
+     (`AnalisisLuminancia.bordesInferioresAros`): si lo encuentra, fija ahí la altura inicial. Como en las
+     monturas ranuradas (nylon) o al aire no hay borde inferior visible, también clasifica la zona de los ojos
+     con `VNClassifyImageRequest` (etiquetas de gafas, umbral provisional `umbralGafas`). Si ninguna de las dos
+     señales da positivo, marca `monturaDetectada = false` y la captura pregunta si repetir la foto. El resultado es un `FotoProcesada`
      (imagen + `CapturaMedicion`).
   4. `SesionMedicion` (`@Observable`) guarda las imágenes y el `RegistroMedicion`, y recalcula con
      `CalculadoraMedicion.calcular(lejos:cerca:parametros:)` cada vez que cambia algo.

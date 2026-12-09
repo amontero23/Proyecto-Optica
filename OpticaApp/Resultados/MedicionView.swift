@@ -155,9 +155,18 @@ struct OpcionesMedicionView: View {
             .fixedSize()
 
         if let captura = sesion.registro.captura(foto) {
-            Text("Giro: \(captura.yawCabezaGrados, specifier: "%.1f")°  ·  Distancia a la montura: \(captura.profundidadPlanoMM, specifier: "%.0f") mm")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Giro: \(captura.yawCabezaGrados, specifier: "%.1f")°  ·  Distancia a la montura: \(captura.profundidadPlanoMM, specifier: "%.0f") mm")
+                // El ángulo pantoscópico es la suma de estas dos inclinaciones.
+                Text("Inclinación del iPad: \(captura.pitchCamaraGrados, specifier: "%.1f")°  ·  Inclinación del aro (profundidad): \(Self.grados(captura.datosSensor.inclinacionMarcoGrados))")
+                Text("Gafas (Vision): \(captura.confianzaGafas.map { String(format: "%.2f", $0) } ?? "—")  ·  Montura detectada: \(captura.monturaDetectada.map { $0 ? "sí" : "no" } ?? "—")")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
+    }
+
+    private static func grados(_ valor: Double?) -> String {
+        valor.map { String(format: "%.1f°", $0) } ?? "—"
     }
 }

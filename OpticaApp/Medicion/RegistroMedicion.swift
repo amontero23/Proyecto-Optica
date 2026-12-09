@@ -48,6 +48,8 @@ struct CapturaMedicion: Codable {
     var profundidad: MapaProfundidad?
     /// Si al procesar la foto se encontró el borde inferior de los dos aros. nil en mediciones anteriores.
     var monturaDetectada: Bool? = nil
+    /// Confianza del clasificador de Vision de que hay gafas (0–1); nil si no se calculó.
+    var confianzaGafas: Double? = nil
 }
 
 extension CapturaMedicion {
