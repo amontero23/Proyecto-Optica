@@ -122,6 +122,8 @@ final class SesionMedicion: Identifiable {
         let jpeg = { (foto: TipoFoto) -> Data? in self.imagenes[foto]?.jpegData(compressionQuality: 0.92) }
         if let g = guardada {
             g.cliente = registro.cliente
+            g.identificacion = registro.identificacion ?? ""
+            g.notas = registro.notas ?? ""
             g.datos = datos
             if fotosRepetidas.contains(.lejos) { g.imagenLejosJPEG = jpeg(.lejos) }
             if fotosRepetidas.contains(.cerca) { g.imagenCercaJPEG = jpeg(.cerca) }
@@ -129,6 +131,8 @@ final class SesionMedicion: Identifiable {
         } else {
             let g = MedicionGuardada(fecha: .now, cliente: registro.cliente, tipoSesion: registro.tipoSesion,
                                      imagenLejosJPEG: jpeg(.lejos), imagenCercaJPEG: jpeg(.cerca), datos: datos)
+            g.identificacion = registro.identificacion ?? ""
+            g.notas = registro.notas ?? ""
             contexto.insert(g)
             guardada = g
         }

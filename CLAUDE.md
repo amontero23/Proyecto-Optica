@@ -87,9 +87,16 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
   5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView`, con asas arrastrables en
      modo «Modificar», y `PanelesResultadosView`. «Repetir foto» abre `CapturaView` con `soloFoto` y sustituye esa
      foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al guardar se reescribe su JPEG).
-- `RegistroMedicion` guarda los datos de entrada: el tipo de sesión, los parámetros y una `CapturaMedicion` por
-  foto (marcas, focal, mapa de profundidad y pose). No guarda los resultados, que siempre se recalculan. Se
-  guarda como JSON dentro de `MedicionGuardada`, junto con un JPEG por foto.
+- `RegistroMedicion` guarda los datos de entrada: cliente, identificación y notas (las dos últimas opcionales
+  para leer JSON antiguos), el tipo de sesión, los parámetros y una `CapturaMedicion` por foto (marcas, focal,
+  mapa de profundidad y pose). No guarda los resultados, que siempre se recalculan. Se guarda como JSON dentro
+  de `MedicionGuardada`, junto con un JPEG por foto; nombre, identificación y notas se copian también como
+  campos de `MedicionGuardada` para la lista. Los campos nuevos de `MedicionGuardada` deben llevar valor por
+  defecto para que SwiftData migre solo.
+- `MedicionesView` agrupa las sesiones por día y filtra por fecha (hoy, 7 días, mes, entre fechas) y por
+  nombre o identificación (`.searchable` con `searchScopes`; en la identificación se ignoran puntos y guiones).
+  «Exportar CSV» exporta lo que se ve con `ExportacionCSV`: resultados recalculados más datos de sensores por
+  foto, con `;`, coma decimal y BOM UTF-8 para Excel en español.
 
 ## Convenciones geométricas (importantes)
 

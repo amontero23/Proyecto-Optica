@@ -11,8 +11,7 @@ struct MedicionView: View {
 
     @State private var foto: TipoFoto
     @State private var editando = false
-    @State private var pidiendoNombre = false
-    @State private var nombre = ""
+    @State private var pidiendoDatos = false
     @State private var error: String?
     /// Foto que se está repitiendo (abre la captura solo para ella).
     @State private var repitiendo: TipoFoto?
@@ -71,10 +70,7 @@ struct MedicionView: View {
                         Label("Repetir foto de \(foto.nombre.lowercased())", systemImage: "camera.rotate")
                             .labelStyle(.titleAndIcon)
                     }
-                    Button("Guardar") {
-                        nombre = sesion.registro.cliente
-                        pidiendoNombre = true
-                    }
+                    Button("Guardar") { pidiendoDatos = true }
                     .buttonStyle(.borderedProminent)
                 }
             }
@@ -84,10 +80,10 @@ struct MedicionView: View {
                     repitiendo = nil
                 }
             }
-            .alert("Guardar medición", isPresented: $pidiendoNombre) {
-                TextField("Nombre del cliente", text: $nombre)
-                Button("Guardar", action: guardar)
-                Button("Cancelar", role: .cancel) {}
+            .sheet(isPresented: $pidiendoDatos) {
+                DatosClienteView(registro: sesion.registro) { nombre, identificacion, notas in
+                    guardar(nombre: nombre, identificacion: identificacion, notas: notas)
+                }
             }
             .alert("No se pudo guardar", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("Aceptar", role: .cancel) {}
@@ -103,8 +99,11 @@ struct MedicionView: View {
         return cliente.isEmpty ? sesion.registro.tipoSesion.nombre : "\(cliente) · \(sesion.registro.tipoSesion.nombre)"
     }
 
-    private func guardar() {
-        sesion.registro.cliente = nombre.trimmingCharacters(in: .whitespaces)
+    private func guardar(nombre: String, identificacion: String, notas: String) {
+        let limpio = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        sesion.registro.cliente = limpio(nombre)
+        sesion.registro.identificacion = limpio(identificacion).isEmpty ? nil : limpio(identificacion)
+        sesion.registro.notas = limpio(notas).isEmpty ? nil : limpio(notas)
         do {
             try sesion.guardar(en: contexto)
         } catch {
@@ -125,6 +124,11 @@ private struct CabeceraResultados: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(registro.cliente.isEmpty ? "Cliente sin nombre" : registro.cliente)
                     .font(.headline)
+                if let identificacion = registro.identificacion {
+                    Text(identificacion)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
                 Text(registro.tipoSesion.nombre)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -137,6 +141,58 @@ private struct CabeceraResultados: View {
             UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16)
                 .fill(marca.color)
                 .frame(width: 6)
+        }
+    }
+}
+
+/// Formulario al guardar: datos del cliente y notas de la medición.
+private struct DatosClienteView: View {
+    let alGuardar: (_ nombre: String, _ identificacion: String, _ notas: String) -> Void
+    @Environment(\.dismiss) private var cerrar
+    @State private var nombre: String
+    @State private var identificacion: String
+    @State private var notas: String
+
+    init(registro: RegistroMedicion,
+         alGuardar: @escaping (_ nombre: String, _ identificacion: String, _ notas: String) -> Void) {
+        self.alGuardar = alGuardar
+        _nombre = State(initialValue: registro.cliente)
+        _identificacion = State(initialValue: registro.identificacion ?? "")
+        _notas = State(initialValue: registro.notas ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Cliente") {
+                    TextField("Nombre", text: $nombre)
+                        .textContentType(.name)
+                    TextField("Identificación", text: $identificacion)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                }
+                Section {
+                    TextField("Pupilómetro, otra app, tipo de montura…", text: $notas, axis: .vertical)
+                        .lineLimit(4...10)
+                } header: {
+                    Text("Notas")
+                } footer: {
+                    Text("Se incluyen en la exportación CSV.")
+                }
+            }
+            .navigationTitle("Guardar medición")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { cerrar() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        alGuardar(nombre, identificacion, notas)
+                        cerrar()
+                    }
+                }
+            }
         }
     }
 }

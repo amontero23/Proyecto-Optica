@@ -7,6 +7,10 @@ import MedicionCore
 final class MedicionGuardada {
     var fecha: Date
     var cliente: String
+    /// Copias de `RegistroMedicion.identificacion` y `notas`, para filtrar la lista sin decodificar el JSON.
+    /// Con valor por defecto para que SwiftData migre solo los datos guardados antes de añadirlas.
+    var identificacion: String = ""
+    var notas: String = ""
     /// `TipoSesion.rawValue`, para mostrarlo en la lista sin decodificar el JSON.
     var tipoSesion: String
     @Attribute(.externalStorage) var imagenLejosJPEG: Data?

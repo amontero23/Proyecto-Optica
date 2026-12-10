@@ -6,6 +6,11 @@ import MedicionCore
 /// Los resultados no se guardan; siempre se recalculan desde aquí.
 struct RegistroMedicion: Codable {
     var cliente: String = ""
+    /// Documento de identidad del cliente. Opcional para que las mediciones guardadas antes sigan abriéndose
+    /// (el `Decodable` sintetizado solo tolera la falta de una clave si la propiedad es opcional).
+    var identificacion: String?
+    /// Notas libres del óptico (p. ej. medidas del pupilómetro o de la otra app, tipo de montura).
+    var notas: String?
     var tipoSesion: TipoSesion
     var parametros: ParametrosMedicion
     var lejos: CapturaMedicion?
