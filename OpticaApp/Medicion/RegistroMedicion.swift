@@ -155,7 +155,7 @@ extension CapturaMedicion {
     }
 
     static let mensajeSinMontura = "No se detectó la montura. Comprueba que el cliente la lleva puesta y ajusta los aros "
-        + "en «Modificar»: sin montura, la altura y las medidas del aro no son válidas."
+        + "en «Ajustar marcas»: sin montura, la altura y las medidas del aro no son válidas."
 
     var avisoSinMontura: String? { monturaDetectada == false ? Self.mensajeSinMontura : nil }
 }

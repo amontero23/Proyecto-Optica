@@ -15,12 +15,6 @@ enum Asa: Hashable, Identifiable {
         case .borde(let o, let b): return "borde-\(o.rawValue)-\(b.rawValue)"
         }
     }
-
-    static var todas: [Asa] {
-        Ojo.allCases.flatMap { ojo -> [Asa] in
-            [Asa.pupila(ojo)] + BordeAro.allCases.map { Asa.borde(ojo, $0) }
-        }
-    }
 }
 
 /// Foto ya procesada, lista para añadirse a una sesión.
@@ -37,8 +31,11 @@ final class SesionMedicion: Identifiable {
     @ObservationIgnored var guardada: MedicionGuardada?
     /// Fotos repetidas desde que se abrió la medición: al guardar hay que reescribir su JPEG.
     @ObservationIgnored private var fotosRepetidas: Set<TipoFoto> = []
+    /// Medición recién capturada: al abrirla se lanza el asistente de ajuste de marcas.
+    @ObservationIgnored var ajustePendiente = false
 
     init(tipoSesion: TipoSesion, fotos: [TipoFoto: FotoProcesada]) {
+        ajustePendiente = true
         imagenes = fotos.mapValues(\.imagen)
         registro = RegistroMedicion(tipoSesion: tipoSesion, lejos: fotos[.lejos]?.captura, cerca: fotos[.cerca]?.captura)
     }

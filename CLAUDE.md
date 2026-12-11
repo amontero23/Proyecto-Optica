@@ -84,9 +84,14 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      (imagen + `CapturaMedicion`).
   4. `SesionMedicion` (`@Observable`) guarda las imágenes y el `RegistroMedicion`, y recalcula con
      `CalculadoraMedicion.calcular(lejos:cerca:parametros:)` cada vez que cambia algo.
-  5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView`, con asas arrastrables en
-     modo «Modificar», y `PanelesResultadosView`. «Repetir foto» abre `CapturaView` con `soloFoto` y sustituye esa
-     foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al guardar se reescribe su JPEG).
+  5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView` y `PanelesResultadosView`.
+     Las marcas se corrigen en `AjusteMarcasView`, un asistente con dos pasos por foto: primero las pupilas
+     (retículas) y luego los recuadros boxing de los aros (asas en esquinas y bordes). El arrastre es relativo: la
+     marca no salta bajo el dedo, y las pupilas se mueven a media velocidad. El asistente se abre solo después de
+     una captura (`SesionMedicion.ajustePendiente`) y después de repetir una foto, y también con «Ajustar
+     marcas». Se muestra en lugar del contenido, no como otra presentación. «Repetir foto» abre `CapturaView`
+     con `soloFoto` y sustituye esa foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al
+     guardar se reescribe su JPEG).
 - `RegistroMedicion` guarda los datos de entrada: cliente, identificación y notas (las dos últimas opcionales
   para leer JSON antiguos), el tipo de sesión, los parámetros y una `CapturaMedicion` por foto (marcas, focal,
   mapa de profundidad y pose). No guarda los resultados, que siempre se recalculan. Se guarda como JSON dentro

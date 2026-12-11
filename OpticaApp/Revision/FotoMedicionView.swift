@@ -15,40 +15,21 @@ struct MapaVista {
     }
 }
 
-/// Foto recortada alrededor de los ojos con las marcas de medición. En modo edición se pueden arrastrar.
+/// Foto recortada alrededor de los ojos con las marcas de medición. Las marcas se corrigen en `AjusteMarcasView`.
 struct FotoMedicionView: View {
-    @Bindable var sesion: SesionMedicion
+    let sesion: SesionMedicion
     let foto: TipoFoto
-    let editando: Bool
 
     var body: some View {
         if let captura = sesion.registro.captura(foto), let imagen = sesion.imagenes[foto] {
             let recorte = captura.recorte.rect
             GeometryReader { geo in
                 let mapa = MapaVista(recorte: recorte, escala: geo.size.width / recorte.width)
-                ZStack {
-                    Canvas { ctx, _ in
-                        DibujoMedicion(sesion: sesion, foto: foto, captura: captura, imagen: imagen, mapa: mapa)
-                            .dibujar(en: ctx)
-                    }
-                    if editando {
-                        ForEach(Asa.todas) { asa in
-                            if let posicion = sesion.posicion(asa, en: foto) {
-                                Circle()
-                                    .fill(.white.opacity(0.85))
-                                    .overlay(Circle().stroke(.blue, lineWidth: 2))
-                                    .frame(width: 26, height: 26)
-                                    .position(mapa.aVista(posicion))
-                                    .gesture(
-                                        DragGesture(minimumDistance: 0, coordinateSpace: .named("foto"))
-                                            .onChanged { valor in sesion.mover(asa, en: foto, a: mapa.aImagen(valor.location)) }
-                                    )
-                            }
-                        }
-                    }
+                Canvas { ctx, _ in
+                    DibujoMedicion(sesion: sesion, foto: foto, captura: captura, imagen: imagen, mapa: mapa)
+                        .dibujar(en: ctx)
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
-                .coordinateSpace(name: "foto")
             }
             .aspectRatio(recorte.width / recorte.height, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 16))

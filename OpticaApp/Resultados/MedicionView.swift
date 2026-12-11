@@ -10,18 +10,35 @@ struct MedicionView: View {
     @AppStorage(Marca.claveAlmacen) private var marca: Marca = .predeterminada
 
     @State private var foto: TipoFoto
-    @State private var editando = false
     @State private var pidiendoDatos = false
     @State private var error: String?
     /// Foto que se está repitiendo (abre la captura solo para ella).
     @State private var repitiendo: TipoFoto?
+    /// Foto ya repetida: al cerrarse la captura se abre el asistente de ajuste para ella.
+    @State private var repetida: TipoFoto?
+    @State private var ajuste: SolicitudAjuste?
 
     init(sesion: SesionMedicion) {
         _sesion = Bindable(sesion)
         _foto = State(initialValue: sesion.registro.fotosDisponibles.first ?? .lejos)
+        // Medición recién capturada: se empieza por ajustar las marcas, como en la app actual.
+        _ajuste = State(initialValue: sesion.ajustePendiente ? SolicitudAjuste(fotos: sesion.registro.fotosDisponibles) : nil)
     }
 
     var body: some View {
+        // El asistente sustituye al contenido en vez de presentarse encima: esta pantalla ya es una presentación
+        // a pantalla completa y encadenar otra al abrirla no siempre funciona.
+        if let solicitud = ajuste {
+            AjusteMarcasView(sesion: sesion, solicitud: solicitud) {
+                sesion.ajustePendiente = false
+                ajuste = nil
+            }
+        } else {
+            contenido
+        }
+    }
+
+    private var contenido: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
@@ -35,7 +52,7 @@ struct MedicionView: View {
                         .frame(maxWidth: 320)
                     }
 
-                    FotoMedicionView(sesion: sesion, foto: foto, editando: editando)
+                    FotoMedicionView(sesion: sesion, foto: foto)
                         .frame(maxHeight: 360)
 
                     let captura = sesion.registro.captura(foto)
@@ -52,7 +69,6 @@ struct MedicionView: View {
                 }
                 .padding()
             }
-            .scrollDisabled(editando)   // para que arrastrar las asas no desplace la pantalla
             .background(Color(.systemGroupedBackground))
             .navigationTitle(titulo)
             .navigationBarTitleDisplayMode(.inline)
@@ -61,10 +77,9 @@ struct MedicionView: View {
                     Button("Cerrar") { cerrar() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button(editando ? "Listo" : "Modificar") { editando.toggle() }
+                    Button("Ajustar marcas") { ajuste = SolicitudAjuste(fotos: sesion.registro.fotosDisponibles) }
                     Button("Intercambiar D/I") { sesion.intercambiarOjos(en: foto) }
                     Button {
-                        editando = false
                         repitiendo = foto
                     } label: {
                         Label("Repetir foto de \(foto.nombre.lowercased())", systemImage: "camera.rotate")
@@ -74,9 +89,16 @@ struct MedicionView: View {
                     .buttonStyle(.borderedProminent)
                 }
             }
-            .fullScreenCover(item: $repitiendo) { repetida in
-                CapturaView(tipoSesion: sesion.registro.tipoSesion, soloFoto: repetida) { fotos in
-                    if let nueva = fotos?[repetida] { sesion.repetirFoto(repetida, con: nueva) }
+            .fullScreenCover(item: $repitiendo, onDismiss: {
+                // Al terminar de cerrarse la captura se ajustan las marcas de la foto nueva.
+                if let f = repetida { ajuste = SolicitudAjuste(fotos: [f]) }
+                repetida = nil
+            }) { tipo in
+                CapturaView(tipoSesion: sesion.registro.tipoSesion, soloFoto: tipo) { fotos in
+                    if let nueva = fotos?[tipo] {
+                        sesion.repetirFoto(tipo, con: nueva)
+                        repetida = tipo
+                    }
                     repitiendo = nil
                 }
             }
