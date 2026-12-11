@@ -98,7 +98,7 @@ final class CapturaController: NSObject, ARSessionDelegate {
     /// Si la sesión 4K falla, se vuelve a lanzar con el formato por defecto.
     @ObservationIgnored private var usar4K = true
     @ObservationIgnored private var analizando = false
-    private let colaVision =DispatchQueue(label: "captura.vision", qos: .userInitiated)
+    private let colaVision = DispatchQueue(label: "captura.vision", qos: .userInitiated)
 
     /// Foto que se está tomando; cambia los límites de validación.
     private(set) var foto: TipoFoto = .lejos
