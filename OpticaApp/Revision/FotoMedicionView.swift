@@ -51,7 +51,7 @@ struct DibujoMedicion {
         let marcas = captura.marcas
         let parametros = sesion.registro.parametros
         let resultado = sesion.resultado
-        let k = captura.mmPorPx
+        let k = sesion.mmPorPx(foto) ?? captura.mmPorPx
         let mmAVista = { (mm: Double) in CGFloat(mm / k) * mapa.escala }
 
         // Valores que se acotan sobre esta foto.

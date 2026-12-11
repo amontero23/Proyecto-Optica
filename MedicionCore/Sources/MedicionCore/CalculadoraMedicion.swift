@@ -13,6 +13,38 @@ public enum CalculadoraMedicion {
         return ConstantesOpticas.verticePorDefectoMM
     }
 
+    /// Datos de sensor de los que sale el centro de rotación (y con él la distancia de vértice): los de la foto de
+    /// lejos si lo midió; si no, los de la de cerca. Con la cámara trasera la foto de lejos no tiene seguimiento
+    /// facial, pero en progresivos la de cerca (frontal) sí lo mide.
+    public static func sensorCentroRotacion(lejos: EntradaFoto?, cerca: EntradaFoto?) -> DatosSensor? {
+        let fotos = [lejos, cerca].compactMap { $0 }
+        return (fotos.first { $0.sensor.ercMedidoMM != nil } ?? fotos.first)?.sensor
+    }
+
+    /// Escala de una foto calibrada con el ancho de aro conocido (`ParametrosMedicion.anchoAroConocidoMM`), que
+    /// viene impreso en la patilla. Sustituye a la escala por profundidad (profundidad / focal), cuyo error relativo
+    /// pasa tal cual a todas las medidas: con el LiDAR, unos milímetros de error a 50 cm son un 1–2 %.
+    /// La profundidad del plano se recalcula con la misma focal, para que la corrección de lejos y la distancia de
+    /// lectura sean coherentes con la nueva escala. Sin ancho conocido, o sin recuadros, devuelve la foto igual.
+    public static func calibrar(_ e: EntradaFoto, parametros: ParametrosMedicion) -> EntradaFoto {
+        guard let a = parametros.anchoAroConocidoMM, a > 0 else { return e }
+        let anchoPx = (e.marcas.aroDerecho.anchoPx + e.marcas.aroIzquierdo.anchoPx) / 2
+        guard anchoPx > 0 else { return e }
+        // `medir` divide el ancho entre el coseno del giro: se compensa aquí para que el A resultante sea el conocido.
+        var coseno = 1.0
+        if parametros.corregirRotacionCabeza {
+            let c = cos(Geometria.radianes(e.sensor.yawCabezaGrados))
+            if abs(c) > 0.5 { coseno = c }
+        }
+        let k = a * coseno / anchoPx
+        var calibrada = e
+        if let z = e.sensor.profundidadPlanoMM, e.sensor.mmPorPx > 0 {
+            calibrada.sensor.profundidadPlanoMM = z / e.sensor.mmPorPx * k   // focal = z / mmPorPx
+        }
+        calibrada.sensor.mmPorPx = k
+        return calibrada
+    }
+
     /// Ángulo pantoscópico medido en una foto de lejos, o nil si no hay medida o la inclinación del aro es
     /// imposible (más de `maxInclinacionMarcoGrados`).
     public static func anguloPantoscopicoMedido(sensor: DatosSensor) -> Double? {
@@ -86,12 +118,16 @@ public enum CalculadoraMedicion {
     /// Calcula los resultados a partir de la foto de lejos, la de cerca o ambas. Devuelve nil si no hay ninguna.
     /// - Con foto de cerca, la DNP y la altura de cerca se miden en ella, y el inset es DNP lejos − DNP cerca.
     /// - Sin foto de cerca, se estiman desde la de lejos (inset geométrico y corredor), salvo en monofocales.
-    public static func calcular(lejos: EntradaFoto?, cerca: EntradaFoto?, parametros: ParametrosMedicion) -> ResultadoMedicion? {
-        guard let principal = lejos ?? cerca else { return nil }
+    public static func calcular(lejos lejosSinCalibrar: EntradaFoto?, cerca cercaSinCalibrar: EntradaFoto?,
+                                parametros: ParametrosMedicion) -> ResultadoMedicion? {
+        let lejos = lejosSinCalibrar.map { calibrar($0, parametros: parametros) }
+        let cerca = cercaSinCalibrar.map { calibrar($0, parametros: parametros) }
+        guard let principal = lejos ?? cerca,
+              let sensorERC = sensorCentroRotacion(lejos: lejos, cerca: cerca) else { return nil }
 
-        let vertice = distanciaVertice(sensor: principal.sensor, parametros: parametros)
+        let vertice = distanciaVertice(sensor: sensorERC, parametros: parametros)
         let erc = parametros.distanciaVerticeManualMM == nil
-            ? (principal.sensor.ercMedidoMM ?? ParOjos(ambos: vertice + ConstantesOpticas.corneaACentroRotacionMM))
+            ? (sensorERC.ercMedidoMM ?? ParOjos(ambos: vertice + ConstantesOpticas.corneaACentroRotacionMM))
             : ParOjos(ambos: vertice + ConstantesOpticas.corneaACentroRotacionMM)
 
         let mLejos = lejos.map { medir($0, parametros: parametros, vertice: vertice, corregirParalaje: true) }

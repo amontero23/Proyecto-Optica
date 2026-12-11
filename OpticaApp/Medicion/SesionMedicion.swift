@@ -59,11 +59,17 @@ final class SesionMedicion: Identifiable {
                                      parametros: registro.parametros)
     }
 
+    /// Escala de una foto, calibrada con el ancho de aro conocido si se indicó (la misma que usa el cálculo).
+    func mmPorPx(_ foto: TipoFoto) -> Double? {
+        guard let captura = registro.captura(foto) else { return nil }
+        return CalculadoraMedicion.calibrar(captura.entrada, parametros: registro.parametros).sensor.mmPorPx
+    }
+
     /// Punto de cerca sobre la foto de lejos.
     func puntoCerca(_ ojo: Ojo, resultado: ResultadoMedicion) -> Punto? {
-        guard let lejos = registro.lejos else { return nil }
+        guard let lejos = registro.lejos, let k = mmPorPx(.lejos) else { return nil }
         return CalculadoraMedicion.puntoCerca(ojo, marcasLejos: lejos.marcas, resultado: resultado,
-                                              parametros: registro.parametros, mmPorPx: lejos.mmPorPx)
+                                              parametros: registro.parametros, mmPorPx: k)
     }
 
     // MARK: Edición

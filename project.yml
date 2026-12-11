@@ -19,7 +19,7 @@ targets:
       path: OpticaApp/Info.plist
       properties:
         CFBundleDisplayName: Medición Óptica
-        NSCameraUsageDescription: Se usa la cámara frontal TrueDepth para medir los parámetros ópticos del cliente.
+        NSCameraUsageDescription: Se usan la cámara frontal TrueDepth y la trasera con LiDAR para medir los parámetros ópticos del cliente.
         NSMotionUsageDescription: Se usa la inclinación del iPad para calcular el ángulo pantoscópico.
         UIRequiredDeviceCapabilities: [arkit]
         UIRequiresFullScreen: true

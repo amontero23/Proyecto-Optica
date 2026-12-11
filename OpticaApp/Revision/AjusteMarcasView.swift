@@ -65,6 +65,9 @@ struct AjusteMarcasView: View {
             .background(Color.black)
             .navigationTitle(pasos.indices.contains(indice) ? "Foto de \(pasos[indice].foto.nombre.lowercased())" : "")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.black, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") {
@@ -74,7 +77,9 @@ struct AjusteMarcasView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        // Oscuro solo en el asistente: preferredColorScheme cambiaría toda la ventana,
+        // porque el asistente se muestra en lugar del contenido y no como presentación.
+        .environment(\.colorScheme, .dark)
         .tint(marca.color)
     }
 
@@ -119,7 +124,7 @@ struct AjusteMarcasView: View {
     @ViewBuilder
     private func medidas(_ paso: PasoAjuste) -> some View {
         if paso.tipo == .montura, let captura = sesion.registro.captura(paso.foto) {
-            let k = captura.mmPorPx
+            let k = sesion.mmPorPx(paso.foto) ?? captura.mmPorPx
             let m = captura.marcas
             let resultado = sesion.resultado
             let dnp = paso.foto == .lejos ? resultado?.dnpLejos : resultado?.dnpCerca

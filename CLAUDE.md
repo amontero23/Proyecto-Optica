@@ -12,7 +12,8 @@ Prototipo de la app de medición para iPad (fase 2 del documento `Proyecto Optic
 `IMG_2383.PNG` e `IMG_2384.PNG` son capturas de la app de terceros que se quiere reemplazar y sirven de referencia
 funcional. No hay que copiar su marca ni sus textos.
 
-El equipo de destino es el iPad Pro 11" de 4.ª gen. (iPad14,3, chip M2) con cámara frontal TrueDepth.
+El equipo de destino es el iPad Pro 11" de 4.ª gen. (iPad14,3, chip M2), con cámara frontal TrueDepth y cámara
+trasera con LiDAR.
 **El código se edita en Windows**, donde la app no se puede compilar: solo `MedicionCore` (Foundation puro) se
 puede probar fuera de Xcode.
 
@@ -37,7 +38,7 @@ xcodegen generate && open OpticaMedicion.xcodeproj
 Para llevar un cambio al iPad: commit y push a `main`; Xcode Cloud compila y el build aparece en TestFlight a los
 pocos minutos. No hay que subir el número de build a mano.
 
-La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth.
+La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth ni LiDAR.
 
 ## Arquitectura
 
@@ -59,9 +60,11 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 - **Sesiones** (`TipoSesion`): lejos, cerca o progresivo (lejos + cerca). Cada una define qué fotos (`TipoFoto`)
   se toman y en qué orden:
   - La foto de **lejos** se toma con el iPad en horizontal o en vertical (el óptico elige), sin inclinarlo y con
-    la cámara a la altura de los ojos.
-  - La de **cerca** se toma con el iPad en vertical, sostenido por el cliente como para leer, mirando el punto
-    junto a la cámara.
+    la cámara a la altura de los ojos. Por defecto se usa la **cámara trasera** (lo pidió la dirección el
+    11-12-2026: es más cómoda, sobre todo con niños). En `AjustesView` se puede volver a la frontal
+    (`@AppStorage(CapturaController.claveCamaraLejos)`), y se usa la frontal si no hay LiDAR.
+  - La de **cerca** se toma siempre con la frontal: el iPad en vertical, sostenido por el cliente como para leer,
+    mirando el punto junto a la cámara.
   - Con foto de cerca, la DNP y la altura de cerca se **miden**, el inset es DNP lejos − DNP cerca y la
     distancia de lectura es la profundidad TrueDepth del plano de la montura.
   - Sin foto de cerca, los valores de cerca se **estiman** desde la de lejos (inset geométrico y corredor),
@@ -73,8 +76,14 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      horizontal queda en el centro de un lateral). Al pulsarlo hay una cuenta atrás de 3 s, que se muestra bajo
      el punto «Mire aquí» junto a la cámara (`LadoCamara`). Con el flash de pantalla activado, al disparar la
      pantalla se pone en blanco con el brillo al máximo durante medio segundo.
-  2. `CapturaController` usa ARKit (`ARFaceTrackingConfiguration`) y CoreMotion, valida la pose y la luz con
-     límites distintos para lejos y cerca, y copia el frame en un `CapturaCruda`.
+  2. `CapturaController` usa ARKit y CoreMotion, valida la pose y la luz con límites distintos para lejos y
+     cerca, y copia el frame en un `CapturaCruda`. Con la frontal usa `ARFaceTrackingConfiguration`. Con la trasera
+     usa `ARWorldTrackingConfiguration` con `sceneDepth`/`smoothedSceneDepth` (LiDAR), a 4K si se puede; si la
+     sesión 4K falla, la relanza con el formato por defecto. ARKit no sigue caras con la trasera, así que la
+     vista previa detecta la cara con Vision (`AnalisisVistaPrevia`) unas diez veces por segundo. En progresivos
+     la sesión cambia de cámara entre la foto de lejos y la de cerca (`preparar(foto:preferenciaLejos:)`).
+     Con la trasera no hay punto «Mire aquí» ni flash de pantalla: el cliente mira el objetivo y la cuenta atrás
+     sale grande en el centro, para el óptico.
   3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
      y genera las marcas iniciales. Busca el borde inferior de los aros
      (`AnalisisLuminancia.bordesInferioresAros`): si lo encuentra, fija ahí la altura inicial. Como en las
@@ -107,15 +116,26 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 
 - Las coordenadas están en píxeles de la **imagen orientada**: vertical, **sin espejo**, con origen arriba a la
   izquierda. El ojo derecho del cliente queda a la izquierda de la imagen. Se obtiene con `displayTransform` de
-  ARKit más un reflejo horizontal cuando su determinante es positivo: sin él la imagen salía en espejo (validado en
-  el iPad el 08-12-2026 con un texto y con la mano tapando el ojo derecho). El mapa de profundidad se reorienta con
-  la misma transformación.
+  ARKit más, **solo con la frontal**, un reflejo horizontal cuando su determinante es positivo: sin él la imagen
+  salía en espejo (validado en el iPad el 08-12-2026 con un texto y con la mano tapando el ojo derecho). La trasera
+  no sale en espejo, así que no se refleja (pendiente de validar igual). El mapa de profundidad se reorienta con
+  la misma transformación; con el LiDAR se descartan los píxeles de confianza baja.
 - Escala: `mmPorPx = profundidad del plano de la montura / focal`. La profundidad del plano es la mediana de los
   ocho bordes de los aros; la de cada borde, la mediana de TrueDepth en cinco puntos de su tramo central
   (`profundidadBorde`). Se probó el percentil 20 y atrapaba nariz y cejas (centro de rotación 38–47 mm). Sin
   mapa, centros de ojo de ARKit menos 25 mm. Con monturas metálicas finas el aro es más estrecho que la
   resolución de TrueDepth: la curva y la inclinación medidas se descartan por encima de 20°
   (`CalculadoraMedicion.curvaMedida` / `anguloPantoscopicoMedido`).
+- **Calibración con el A de la patilla** (`ParametrosMedicion.anchoAroConocidoMM`): si se indica, la escala de
+  cada foto es A / ancho medio de los recuadros (con el coseno del giro) y la profundidad del plano se recalcula
+  con la misma focal (`CalculadoraMedicion.calibrar`). Las vistas deben usar `SesionMedicion.mmPorPx(_:)`, que
+  aplica esa calibración, y no `CapturaMedicion.mmPorPx`. Sirve sobre todo con la trasera, cuyo LiDAR puede
+  errar unos milímetros a 50 cm (1–2 % en todas las medidas).
+- **Cámara trasera**: sin seguimiento facial no hay centros de ojo. El centro de rotación y la distancia de
+  vértice salen de la foto de cerca si existe (`CalculadoraMedicion.sensorCentroRotacion`) y, si no, el vértice
+  es el de por defecto. El giro de cabeza sale de Vision (`VNDetectFaceRectanglesRequest` revisión 3); de Vision se
+  toma solo la magnitud y el signo se deduce de hacia qué ojo se desplaza la nariz (`ProcesadorCaptura.yawConSigno`).
+  El ángulo de la cámara trasera es `asin(g.z)`, porque su eje es el −z del dispositivo.
 - **Foto de lejos**: la montura se mide en su plano, pero las pupilas están `vértice + 3 mm` más atrás y miran la
   cámara (a ~40 cm), no el infinito. Las coordenadas de pupila respecto al centro óptico (centro de la imagen) se
   multiplican por `Geometria.factorPupilaLejos` (plano de la pupila × convergencia, cada parte desactivable en

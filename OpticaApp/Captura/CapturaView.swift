@@ -26,6 +26,7 @@ struct CapturaView: View {
     /// Pantalla en blanco y brillo al máximo mientras se dispara, para iluminar la cara.
     @State private var destello = false
     @AppStorage("flashPantalla") private var flashPantalla = false
+    @AppStorage(CapturaController.claveCamaraLejos) private var camaraLejos: CamaraCaptura = .trasera
 
     static let segundosCuentaAtras = 3
 
@@ -47,6 +48,12 @@ struct CapturaView: View {
                 && controlador.caraDetectada && orientacionCorrecta
             let listo = controlador.avisos.isEmpty && orientacionCorrecta && alineado
             let lado = LadoCamara.actual(vertical: vertical)
+            // Con la trasera el cliente mira el objetivo, por detrás del iPad: no hay punto de fijación en pantalla
+            // ni sirve el flash de pantalla.
+            let trasera = controlador.camara == .trasera
+            // En vertical el centro de la barra queda bajo la cámara frontal: ahí va el punto de fijación, así que
+            // el título pasa al recuadro de instrucciones.
+            let tituloEnInstrucciones = !trasera && lado == .arriba
 
             ZStack {
                 VistaAR(sesion: controlador.sesionAR) { controlador.vista = $0 }
@@ -57,12 +64,10 @@ struct CapturaView: View {
                 }
 
                 VStack(spacing: 12) {
-                    // En vertical el centro de la barra queda bajo la cámara: ahí va el punto de fijación,
-                    // así que el título pasa al recuadro de instrucciones.
-                    barraSuperior(conTitulo: lado != .arriba)
+                    barraSuperior(conTitulo: !tituloEnInstrucciones, conFlash: !trasera)
 
                     VStack(spacing: 4) {
-                        if lado == .arriba {
+                        if tituloEnInstrucciones {
                             Text(titulo).font(.subheadline.bold())
                         }
                         Text(instruccion).font(.headline)
@@ -70,8 +75,8 @@ struct CapturaView: View {
                     .multilineTextAlignment(.center)
                     .padding(12)
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.top, lado == .arriba ? 70 : 0)
-                    .padding(.horizontal, lado == .arriba ? 0 : 90)   // deja libre el punto del lateral
+                    .padding(.top, tituloEnInstrucciones ? 70 : 0)
+                    .padding(.horizontal, tituloEnInstrucciones ? 0 : 90)   // deja libre el punto del lateral
 
                     Spacer()
 
@@ -96,10 +101,19 @@ struct CapturaView: View {
 
                 // El cliente mira el punto junto a la cámara; la cuenta atrás aparece debajo para que la vea sin
                 // apartar la mirada. Se dibuja después de lo demás para que nada lo tape.
-                if orientacionCorrecta {
+                if orientacionCorrecta && !trasera {
                     PuntoFijacion(lado: lado, cuenta: cuentaAtras)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: lado.alineacion)
                         .padding(4)
+                } else if trasera, let cuentaAtras {
+                    // La cuenta atrás es para el óptico, que es quien mira la pantalla.
+                    Text("\(cuentaAtras)")
+                        .font(.system(size: 120, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 4)
+                        .allowsHitTesting(false)
                 }
 
                 if mostrandoTransicion { transicion }
@@ -116,14 +130,14 @@ struct CapturaView: View {
             }
         }
         .onAppear {
-            controlador.foto = fotoActual
-            controlador.iniciar()
+            controlador.preparar(foto: fotoActual, preferenciaLejos: camaraLejos)
         }
         .onDisappear {
             cancelarCuenta()
             controlador.detener()
         }
-        .onChange(of: paso) { controlador.foto = fotoActual }
+        // En progresivos, la de lejos puede ir con la trasera y la de cerca va con la frontal: cambia la sesión.
+        .onChange(of: paso) { controlador.preparar(foto: fotoActual, preferenciaLejos: camaraLejos) }
         .onChange(of: controlador.error?.localizedDescription) { _, nuevo in
             if let nuevo { error = nuevo }
         }
@@ -165,7 +179,7 @@ struct CapturaView: View {
         return pasos.count > 1 ? "Foto \(paso + 1) de \(pasos.count): \(fotoActual.nombre)" : tipoSesion.nombre
     }
 
-    private func barraSuperior(conTitulo: Bool) -> some View {
+    private func barraSuperior(conTitulo: Bool, conFlash: Bool) -> some View {
         HStack {
             Button("Cancelar") {
                 cancelarCuenta()
@@ -173,15 +187,21 @@ struct CapturaView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.black.opacity(0.6))
-            Button {
-                flashPantalla.toggle()
-            } label: {
-                Label("Flash", systemImage: flashPantalla ? "bolt.fill" : "bolt.slash")
+            if conFlash {
+                Button {
+                    flashPantalla.toggle()
+                } label: {
+                    Label("Flash", systemImage: flashPantalla ? "bolt.fill" : "bolt.slash")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(flashPantalla ? Color.yellow : Color.black.opacity(0.6))
+                .foregroundStyle(flashPantalla ? Color.black : Color.white)
+                .accessibilityLabel(flashPantalla ? "Flash de pantalla activado" : "Flash de pantalla desactivado")
+            } else {
+                Label("Cámara trasera", systemImage: "camera.rotate")
+                    .padding(10)
+                    .background(.thinMaterial, in: Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .tint(flashPantalla ? Color.yellow : Color.black.opacity(0.6))
-            .foregroundStyle(flashPantalla ? Color.black : Color.white)
-            .accessibilityLabel(flashPantalla ? "Flash de pantalla activado" : "Flash de pantalla desactivado")
             Spacer()
             if conTitulo {
                 Text(titulo)
@@ -201,6 +221,9 @@ struct CapturaView: View {
 
     private var instruccion: String {
         switch fotoActual {
+        case .lejos where controlador.camara == .trasera:
+            return "Sostén el iPad sin inclinarlo, a unos 50 cm, con la cámara trasera a la altura de los ojos del "
+                + "cliente. Sus ojos, sobre la línea de la guía; mira el objetivo de la cámara con la cabeza recta."
         case .lejos:
             return "iPad en horizontal o vertical, sin inclinarlo, con la cámara a la altura de los ojos del cliente. "
                 + "Sus ojos, sobre la línea de la guía; mira el punto junto a la cámara con la cabeza recta."
@@ -228,7 +251,8 @@ struct CapturaView: View {
     private func avisos(orientacionCorrecta: Bool, desalineado: Bool) -> some View {
         let textos = (orientacionCorrecta ? [] : ["Gira el iPad en vertical."])
             + controlador.avisos.map(\.mensaje)
-            + (controlador.avisos.contains(.pocaLuz) && !flashPantalla ? ["Puedes activar el flash de pantalla."] : [])
+            + (controlador.avisos.contains(.pocaLuz) && !flashPantalla && controlador.camara == .frontal
+               ? ["Puedes activar el flash de pantalla."] : [])
             + (orientacionCorrecta && desalineado ? ["Centra los ojos del cliente sobre la línea de la guía."] : [])
         if !textos.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -248,7 +272,7 @@ struct CapturaView: View {
                 .font(.title2.bold())
                 .foregroundStyle(.green)
             Text(siguiente == .cerca
-                 ? "Ahora la foto de cerca: da el iPad al cliente en vertical, en posición de lectura."
+                 ? "Ahora la foto de cerca, con la cámara frontal: da el iPad al cliente en vertical, en posición de lectura."
                  : "Ahora la foto de \(siguiente.nombre.lowercased()).")
                 .multilineTextAlignment(.center)
             HStack {
@@ -279,7 +303,7 @@ struct CapturaView: View {
                 if Task.isCancelled { return }
             }
             cuentaAtras = nil
-            if flashPantalla {
+            if flashPantalla && controlador.camara == .frontal {
                 let brillo = Pantalla.brillo
                 destello = true
                 Pantalla.brillo = 1

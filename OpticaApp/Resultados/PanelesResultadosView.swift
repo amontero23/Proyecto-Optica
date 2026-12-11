@@ -19,6 +19,9 @@ struct PanelesResultadosView: View {
     private var paneles: some View {
         let r = resultado
         let sensorPrincipal = (sesion.registro.lejos ?? sesion.registro.cerca)?.datosSensor
+        // Con la cámara trasera, el centro de rotación sale de la foto de cerca (frontal).
+        let sensorERC = CalculadoraMedicion.sensorCentroRotacion(lejos: sesion.registro.lejos?.entrada,
+                                                                  cerca: sesion.registro.cerca?.entrada)
 
         Panel("Visión de lejos") {
             Grid(alignment: .center, horizontalSpacing: 8, verticalSpacing: 8) {
@@ -83,7 +86,14 @@ struct PanelesResultadosView: View {
                     .labelsHidden()
                 }
                 GridRow { Text("Bisel"); CampoNumero(valor: $sesion.registro.parametros.biselMM) }
+                GridRow {
+                    Text("A patilla")
+                    CampoOpcional(valor: $sesion.registro.parametros.anchoAroConocidoMM, medido: nil, unidad: "mm")
+                }
             }
+            Text("Con el A de la patilla, la escala sale de los recuadros de los aros en vez del sensor.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
 
         Panel("Parámetros") {
@@ -99,7 +109,7 @@ struct PanelesResultadosView: View {
                 GridRow {
                     Text("Distancia de vértice")
                     CampoOpcional(valor: $sesion.registro.parametros.distanciaVerticeManualMM,
-                                  medido: sensorPrincipal.map {
+                                  medido: sensorERC.map {
                                       CalculadoraMedicion.distanciaVertice(sensor: $0, parametros: ParametrosMedicion())
                                   },
                                   unidad: "mm")

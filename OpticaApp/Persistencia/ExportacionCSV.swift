@@ -86,6 +86,7 @@ enum ExportacionCSV {
             Columna("Corrección de rotación") { siNo($0.registro?.parametros.corregirRotacionCabeza) },
             Columna("Lejos: escala plano pupila") { siNo($0.registro?.parametros.escalaPlanoPupila) },
             Columna("Lejos: compensar convergencia") { siNo($0.registro?.parametros.compensarConvergencia) },
+            Columna("A de la patilla") { num($0.registro?.parametros.anchoAroConocidoMM) },
             Columna("Error") { $0.registro == nil ? "No se pudo leer la medición" : "" },
         ]
         return c
@@ -102,6 +103,7 @@ enum ExportacionCSV {
         let p = foto.nombre
         let captura = { (f: Fila) -> CapturaMedicion? in f.registro?.captura(foto) }
         return [
+            Columna("\(p): cámara") { f in captura(f).map { ($0.camara ?? .frontal).nombre.lowercased() } ?? "" },
             Columna("\(p): giro de cabeza (°)") { num(captura($0)?.yawCabezaGrados) },
             Columna("\(p): distancia a la montura (mm)") { num(captura($0)?.profundidadPlanoMM, 0) },
             Columna("\(p): mm por px") { num(captura($0)?.mmPorPx, 4) },

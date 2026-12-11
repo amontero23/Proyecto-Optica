@@ -7,16 +7,21 @@ import MedicionCore
 
 /// Datos copiados de un ARFrame en el momento de la captura, listos para procesar.
 struct CapturaCruda {
+    let camara: CamaraCaptura
     let imagen: CVPixelBuffer
-    /// Profundidad en metros (DepthFloat32), en la orientación del sensor.
+    /// Profundidad en metros (DepthFloat32), en la orientación del sensor: TrueDepth o LiDAR.
     let profundidad: CVPixelBuffer?
+    /// Confianza del LiDAR por píxel (`ARConfidenceLevel`, un byte), del mismo tamaño que `profundidad`. nil con TrueDepth.
+    let confianzaProfundidad: CVPixelBuffer?
     /// Coordenadas normalizadas del sensor → coordenadas normalizadas de la imagen mostrada (vertical y sin espejo).
     let transformacion: CGAffineTransform
     let tamanoSalida: CGSize
     let focalPx: Double
-    let profundidadOjosMM: ParOjos
+    /// Distancia a los centros de los ojos según ARKit. nil con la cámara trasera (no hay seguimiento facial).
+    let profundidadOjosMM: ParOjos?
     let pitchCamaraGrados: Double
-    let yawCabezaGrados: Double
+    /// Giro de la cabeza según ARKit. nil con la cámara trasera: se estima con Vision al procesar.
+    let yawCabezaGrados: Double?
 }
 
 enum ErrorCaptura: LocalizedError {
@@ -25,19 +30,21 @@ enum ErrorCaptura: LocalizedError {
     case sinCara
     case sinPupilas
     case procesamiento
+    case sesion(String)
 
     var errorDescription: String? {
         switch self {
-        case .noCompatible: return "Este dispositivo no tiene cámara TrueDepth compatible con ARKit."
+        case .noCompatible: return "Este dispositivo no tiene una cámara compatible con ARKit para esta foto."
         case .sinImagen: return "Todavía no hay imagen de la cámara."
         case .sinCara: return "No se detecta la cara del cliente."
         case .sinPupilas: return "No se encontraron las pupilas en la foto."
         case .procesamiento: return "No se pudo procesar la imagen."
+        case .sesion(let detalle): return "La cámara se detuvo: \(detalle)"
         }
     }
 }
 
-/// Geometría de la cabeza respecto a la cámara, a partir de ARKit.
+/// Geometría de la cabeza respecto a la cámara frontal, a partir de ARKit.
 struct GeometriaCabeza {
     let distanciaMM: Double
     /// Giro alrededor del eje vertical. Validado en el iPad el 08-12-2026: sale positivo cuando el cliente gira
@@ -64,15 +71,38 @@ struct GeometriaCabeza {
     }
 }
 
+/// Sesión de cámara para la captura.
+/// - Frontal (TrueDepth): `ARFaceTrackingConfiguration`; ARKit da la pose de la cabeza y los centros de los ojos.
+/// - Trasera (LiDAR): `ARWorldTrackingConfiguration` con `sceneDepth`, a 4K si se puede. ARKit no sigue caras con
+///   esta cámara, así que la cara, los ojos y la pose se detectan con Vision unas diez veces por segundo.
 @Observable
 final class CapturaController: NSObject, ARSessionDelegate {
+    /// Clave de `@AppStorage` con la cámara elegida para la foto de lejos.
+    static let claveCamaraLejos = "camaraLejos"
+
+    /// La trasera necesita el LiDAR (profundidad de escena) para conocer la escala.
+    static var traseraDisponible: Bool {
+        ARWorldTrackingConfiguration.isSupported && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
+    }
+
+    /// La foto de cerca siempre es con la frontal: el cliente sostiene el iPad y mira la cámara.
+    static func camara(para foto: TipoFoto, preferenciaLejos: CamaraCaptura) -> CamaraCaptura {
+        foto == .lejos && preferenciaLejos == .trasera && traseraDisponible ? .trasera : .frontal
+    }
+
     let sesionAR = ARSession()
     private let movimiento = CMMotionManager()
     @ObservationIgnored private var ultimoFrameConProfundidad: ARFrame?
     @ObservationIgnored private var contadorFrames = 0
+    @ObservationIgnored private var activa = false
+    /// Si la sesión 4K falla, se vuelve a lanzar con el formato por defecto.
+    @ObservationIgnored private var usar4K = true
+    @ObservationIgnored private var analizando = false
+    private let colaVision =DispatchQueue(label: "captura.vision", qos: .userInitiated)
 
     /// Foto que se está tomando; cambia los límites de validación.
-    var foto: TipoFoto = .lejos
+    private(set) var foto: TipoFoto = .lejos
+    private(set) var camara: CamaraCaptura = .frontal
 
     private(set) var avisos: [AvisoCaptura] = [.sinCara]
     private(set) var distanciaMM: Double?
@@ -85,23 +115,65 @@ final class CapturaController: NSObject, ARSessionDelegate {
 
     var caraDetectada: Bool { !avisos.contains(.sinCara) }
 
-    func iniciar() {
-        guard ARFaceTrackingConfiguration.isSupported else {
-            error = .noCompatible
-            return
-        }
-        let config = ARFaceTrackingConfiguration()
-        config.isLightEstimationEnabled = true
-        // Formato de vídeo de mayor resolución disponible.
-        if let formato = ARFaceTrackingConfiguration.supportedVideoFormats.max(by: {
-            $0.imageResolution.width * $0.imageResolution.height < $1.imageResolution.width * $1.imageResolution.height
-        }) {
-            config.videoFormat = formato
-        }
-        sesionAR.delegate = self
-        sesionAR.run(config, options: [.resetTracking, .removeExistingAnchors])
+    /// Prepara la sesión para una foto. Si cambia la cámara (progresivo: lejos con la trasera y cerca con la
+    /// frontal), reinicia la sesión con la configuración que toca.
+    func preparar(foto: TipoFoto, preferenciaLejos: CamaraCaptura) {
+        self.foto = foto
+        let nueva = Self.camara(para: foto, preferenciaLejos: preferenciaLejos)
+        guard nueva != camara || !activa else { return }
+        camara = nueva
+        iniciar()
+    }
 
-        if movimiento.isDeviceMotionAvailable {
+    private func iniciar() {
+        avisos = [.sinCara]
+        distanciaMM = nil
+        ojosEnPantalla = []
+        error = nil
+        ultimoFrameConProfundidad = nil
+        sesionAR.delegate = self
+
+        switch camara {
+        case .frontal:
+            guard ARFaceTrackingConfiguration.isSupported else {
+                error = .noCompatible
+                return
+            }
+            let config = ARFaceTrackingConfiguration()
+            config.isLightEstimationEnabled = true
+            // Formato de vídeo de mayor resolución disponible.
+            if let formato = ARFaceTrackingConfiguration.supportedVideoFormats.max(by: {
+                $0.imageResolution.width * $0.imageResolution.height < $1.imageResolution.width * $1.imageResolution.height
+            }) {
+                config.videoFormat = formato
+            }
+            sesionAR.run(config, options: [.resetTracking, .removeExistingAnchors])
+
+        case .trasera:
+            guard Self.traseraDisponible else {
+                error = .noCompatible
+                return
+            }
+            let config = ARWorldTrackingConfiguration()
+            config.isLightEstimationEnabled = true
+            config.isAutoFocusEnabled = true
+            // Profundidad suavizada (promedio de varios frames, menos ruido con el cliente quieto) y la normal
+            // como respaldo.
+            var semantica: ARConfiguration.FrameSemantics = [.sceneDepth]
+            if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+                semantica.insert(.smoothedSceneDepth)
+            }
+            config.frameSemantics = semantica
+            // 4K (3840 × 2880) da unas tres veces más píxeles por milímetro que la frontal: pupilas y bordes del
+            // aro se colocan con más precisión.
+            if usar4K, let formato = ARWorldTrackingConfiguration.recommendedVideoFormatFor4KResolution {
+                config.videoFormat = formato
+            }
+            sesionAR.run(config, options: [.resetTracking, .removeExistingAnchors])
+        }
+        activa = true
+
+        if movimiento.isDeviceMotionAvailable, !movimiento.isDeviceMotionActive {
             movimiento.deviceMotionUpdateInterval = 1.0 / 30
             movimiento.startDeviceMotionUpdates()
         }
@@ -111,15 +183,36 @@ final class CapturaController: NSObject, ARSessionDelegate {
         sesionAR.pause()
         movimiento.stopDeviceMotionUpdates()
         ultimoFrameConProfundidad = nil
+        activa = false
     }
 
     // MARK: ARSessionDelegate (se llama en el hilo principal)
 
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        if camara == .trasera, usar4K {
+            usar4K = false   // reintento con el formato por defecto
+            iniciar()
+            return
+        }
+        self.error = .sesion(error.localizedDescription)
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        if frame.capturedDepthData != nil { ultimoFrameConProfundidad = frame }
+        switch camara {
+        case .frontal:
+            if frame.capturedDepthData != nil { ultimoFrameConProfundidad = frame }
+        case .trasera:
+            if frame.smoothedSceneDepth != nil || frame.sceneDepth != nil { ultimoFrameConProfundidad = frame }
+        }
         contadorFrames += 1
         guard contadorFrames % 6 == 0 else { return }   // ~10 validaciones por segundo
+        switch camara {
+        case .frontal: validarFrontal(frame)
+        case .trasera: analizarTrasera(frame)
+        }
+    }
 
+    private func validarFrontal(_ frame: ARFrame) {
         guard let cara = cara(en: frame) else {
             avisos = [.sinCara]
             distanciaMM = nil
@@ -140,52 +233,139 @@ final class CapturaController: NSObject, ARSessionDelegate {
             intensidadLuz: frame.lightEstimate.map { Double($0.ambientIntensity) }), foto: foto)
     }
 
+    /// Cámara trasera: detecta la cara con Vision sobre la imagen tal como se ve en pantalla (reducida), en una cola
+    /// aparte para no frenar la vista previa. Si el análisis anterior no ha terminado, se salta este frame.
+    private func analizarTrasera(_ frame: ARFrame) {
+        guard !analizando, let vista else { return }
+        let tamano = vista.bounds.size
+        guard tamano.width > 0, tamano.height > 0 else { return }
+        analizando = true
+        let t = frame.displayTransform(for: Self.orientacionInterfaz(), viewportSize: tamano)
+        let imagen = frame.capturedImage
+        let profundidad = (frame.smoothedSceneDepth ?? frame.sceneDepth)?.depthMap
+        let luz = frame.lightEstimate.map { Double($0.ambientIntensity) }
+        let foto = self.foto
+
+        colaVision.async { [weak self] in
+            let analisis = AnalisisVistaPrevia.analizar(imagen: imagen, transformacion: t, tamanoVista: tamano,
+                                                        profundidad: profundidad)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.analizando = false
+                guard self.camara == .trasera else { return }
+                guard let analisis else {
+                    self.avisos = [.sinCara]
+                    self.distanciaMM = nil
+                    self.ojosEnPantalla = []
+                    return
+                }
+                self.ojosEnPantalla = analisis.ojos
+                self.distanciaMM = analisis.distanciaMM
+                // Sin profundidad en los ojos no se puede avisar de la distancia: se da por buena.
+                let rango = ValidadorCaptura.rangoDistanciaMM(foto)
+                self.avisos = ValidadorCaptura.validar(EstadoCaptura(
+                    distanciaMM: analisis.distanciaMM ?? (rango.lowerBound + rango.upperBound) / 2,
+                    yawGrados: analisis.yawGrados, pitchGrados: analisis.pitchGrados, intensidadLuz: luz), foto: foto)
+            }
+        }
+    }
+
     private func cara(en frame: ARFrame) -> ARFaceAnchor? {
         frame.anchors.lazy.compactMap { $0 as? ARFaceAnchor }.first { $0.isTracked }
+    }
+
+    static func orientacionInterfaz() -> UIInterfaceOrientation {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.interfaceOrientation }
+            .first ?? .landscapeRight
     }
 
     // MARK: Captura
 
     func capturar() throws -> CapturaCruda {
         guard let frame = ultimoFrameConProfundidad ?? sesionAR.currentFrame else { throw ErrorCaptura.sinImagen }
-        guard let cara = cara(en: frame) ?? sesionAR.currentFrame.flatMap(cara(en:)) else { throw ErrorCaptura.sinCara }
 
         let imagen = frame.capturedImage
         let ancho = CGFloat(CVPixelBufferGetWidth(imagen))
         let alto = CGFloat(CVPixelBufferGetHeight(imagen))
 
-        let interfaz = UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.interfaceOrientation }
-            .first ?? .landscapeRight
+        let interfaz = Self.orientacionInterfaz()
         let grande = max(ancho, alto), pequeno = min(ancho, alto)
         let salida = interfaz.isLandscape ? CGSize(width: grande, height: pequeno) : CGSize(width: pequeno, height: grande)
-
-        // displayTransform pone la imagen vertical para la orientación actual, pero con la cámara frontal el
-        // resultado queda en espejo. Validado en el iPad el 08-12-2026: sin este reflejo, un texto se leía al
-        // revés y la mano que tapaba el ojo derecho salía a la derecha de la imagen. Se refleja (si el determinante
-        // es positivo, es decir, si displayTransform no lo hizo ya) para que el ojo derecho del cliente quede
-        // a la izquierda, como al mirarlo de frente.
         var t = frame.displayTransform(for: interfaz, viewportSize: salida)
-        if t.a * t.d - t.b * t.c > 0 {
-            t = t.concatenating(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 1, ty: 0))
-        }
-
-        let profundidad = frame.capturedDepthData?
-            .converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
-            .depthDataMap
 
         let k = frame.camera.intrinsics
         let focal = Double(k[0][0] + k[1][1]) / 2
-        let geometria = GeometriaCabeza(cara: cara, camara: frame.camera)
+        let gravedad = movimiento.deviceMotion?.gravity
 
-        // Ángulo del eje de la cámara frontal (eje +z del dispositivo) sobre la horizontal.
-        var pitchCamara = 0.0
-        if let g = movimiento.deviceMotion?.gravity {
-            pitchCamara = Geometria.grados(asin(max(-1, min(1, -g.z))))
+        switch camara {
+        case .frontal:
+            guard let cara = cara(en: frame) ?? sesionAR.currentFrame.flatMap(cara(en:)) else { throw ErrorCaptura.sinCara }
+            // displayTransform pone la imagen vertical para la orientación actual, pero con la cámara frontal el
+            // resultado queda en espejo. Validado en el iPad el 08-12-2026: sin este reflejo, un texto se leía al
+            // revés y la mano que tapaba el ojo derecho salía a la derecha de la imagen. Se refleja (si el
+            // determinante es positivo, es decir, si displayTransform no lo hizo ya) para que el ojo derecho del
+            // cliente quede a la izquierda, como al mirarlo de frente.
+            if t.a * t.d - t.b * t.c > 0 {
+                t = t.concatenating(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 1, ty: 0))
+            }
+            let profundidad = frame.capturedDepthData?
+                .converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
+                .depthDataMap
+            let geometria = GeometriaCabeza(cara: cara, camara: frame.camera)
+            // Ángulo del eje de la cámara frontal (eje +z del dispositivo) sobre la horizontal.
+            let pitch = gravedad.map { Geometria.grados(asin(max(-1, min(1, -$0.z)))) } ?? 0
+            return CapturaCruda(camara: .frontal, imagen: imagen, profundidad: profundidad, confianzaProfundidad: nil,
+                                transformacion: t, tamanoSalida: salida, focalPx: focal,
+                                profundidadOjosMM: geometria.profundidadOjosMM,
+                                pitchCamaraGrados: pitch, yawCabezaGrados: geometria.yawGrados)
+
+        case .trasera:
+            guard caraDetectada else { throw ErrorCaptura.sinCara }
+            // La cámara trasera ve al cliente de frente y sin espejo: displayTransform ya deja su ojo derecho a la
+            // izquierda de la imagen, como en la vista previa.
+            let datos = frame.smoothedSceneDepth ?? frame.sceneDepth
+            // El eje de la cámara trasera es el -z del dispositivo.
+            let pitch = gravedad.map { Geometria.grados(asin(max(-1, min(1, $0.z)))) } ?? 0
+            return CapturaCruda(camara: .trasera, imagen: imagen, profundidad: datos?.depthMap,
+                                confianzaProfundidad: datos?.confidenceMap,
+                                transformacion: t, tamanoSalida: salida, focalPx: focal,
+                                profundidadOjosMM: nil, pitchCamaraGrados: pitch, yawCabezaGrados: nil)
         }
+    }
+}
 
-        return CapturaCruda(imagen: imagen, profundidad: profundidad, transformacion: t, tamanoSalida: salida,
-                            focalPx: focal, profundidadOjosMM: geometria.profundidadOjosMM,
-                            pitchCamaraGrados: pitchCamara, yawCabezaGrados: geometria.yawGrados)
+/// Cara detectada en la vista previa de la cámara trasera.
+struct AnalisisVistaPrevia {
+    /// Pupilas en coordenadas de la vista.
+    let ojos: [CGPoint]
+    let yawGrados: Double
+    let pitchGrados: Double
+    /// Distancia de la cámara a la zona de los ojos según el LiDAR.
+    let distanciaMM: Double?
+
+    /// Se trabaja sobre la imagen recortada y orientada como en pantalla (displayTransform para el tamaño de la
+    /// vista), reducida a 640 px: las pupilas salen ya en coordenadas de la vista.
+    static func analizar(imagen: CVPixelBuffer, transformacion t: CGAffineTransform, tamanoVista: CGSize,
+                         profundidad: CVPixelBuffer?) -> AnalisisVistaPrevia? {
+        let escala = min(1, 640 / max(tamanoVista.width, tamanoVista.height))
+        let salida = CGSize(width: (tamanoVista.width * escala).rounded(), height: (tamanoVista.height * escala).rounded())
+        guard let cg = ProcesadorCaptura.imagenOrientada(imagen, transformacion: t, salida: salida),
+              let cara = try? ProcesadorCaptura.detectarCara(en: cg) else { return nil }
+
+        let ojos = [cara.pupilaDerecha, cara.pupilaIzquierda].map {
+            CGPoint(x: $0.x / Double(escala), y: $0.y / Double(escala))
+        }
+        var distancia: Double?
+        if let profundidad {
+            let inversa = t.inverted()
+            let valores = ojos.compactMap { p -> Double? in
+                let n = CGPoint(x: p.x / tamanoVista.width, y: p.y / tamanoVista.height).applying(inversa)
+                return ProcesadorCaptura.profundidadMM(en: profundidad, normalizado: n, radio: 2)
+            }
+            distancia = Geometria.mediana(valores)
+        }
+        return AnalisisVistaPrevia(ojos: ojos, yawGrados: cara.yawGrados ?? 0, pitchGrados: cara.pitchGrados ?? 0,
+                                   distanciaMM: distancia)
     }
 }

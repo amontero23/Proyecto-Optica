@@ -1,8 +1,10 @@
 import SwiftUI
+import MedicionCore
 
-/// Ajustes de la app. De momento, la marca con la que trabaja este iPad.
+/// Ajustes de la app: la marca con la que trabaja este iPad y la cámara de la foto de lejos.
 struct AjustesView: View {
     @AppStorage(Marca.claveAlmacen) private var marcaSeleccionada: Marca = .predeterminada
+    @AppStorage(CapturaController.claveCamaraLejos) private var camaraLejos: CamaraCaptura = .trasera
     @Environment(\.dismiss) private var cerrar
 
     var body: some View {
@@ -32,6 +34,22 @@ struct AjustesView: View {
                     Text("Marca")
                 } footer: {
                     Text("Define el logo y los colores de la app en este iPad.")
+                }
+
+                Section {
+                    Picker("Cámara para la foto de lejos", selection: $camaraLejos) {
+                        ForEach(CamaraCaptura.allCases, id: \.self) { Text($0.nombre).tag($0) }
+                    }
+                } header: {
+                    Text("Medición")
+                } footer: {
+                    if CapturaController.traseraDisponible {
+                        Text("Trasera: más resolución y más cómoda con niños; la escala sale del LiDAR. Para afinarla, "
+                             + "escribe el ancho de aro (A) de la patilla en la medición. La foto de cerca siempre "
+                             + "se toma con la frontal.")
+                    } else {
+                        Text("Este iPad no tiene LiDAR: la foto de lejos se toma con la frontal.")
+                    }
                 }
 
                 Section("Acerca de") {

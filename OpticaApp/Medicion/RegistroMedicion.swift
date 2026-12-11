@@ -44,7 +44,7 @@ struct CapturaMedicion: Codable {
     var altoImagen: Double
     /// Focal de la cámara en píxeles (promedio de fx y fy).
     var focalPx: Double
-    /// Distancia de la cámara al centro de cada globo ocular según ARKit.
+    /// Distancia de la cámara al centro de cada globo ocular según ARKit. nil con la cámara trasera.
     var profundidadOjosMM: ParOjos?
     var pitchCamaraGrados: Double
     var yawCabezaGrados: Double
@@ -55,6 +55,8 @@ struct CapturaMedicion: Codable {
     var monturaDetectada: Bool? = nil
     /// Confianza del clasificador de Vision de que hay gafas (0–1); nil si no se calculó.
     var confianzaGafas: Double? = nil
+    /// Cámara con la que se tomó. nil en mediciones anteriores (todas con la frontal).
+    var camara: CamaraCaptura? = nil
 }
 
 extension CapturaMedicion {
@@ -183,7 +185,7 @@ struct Recorte: Codable {
     }
 }
 
-/// Mapa de profundidad TrueDepth ya orientado igual que la imagen, en milímetros.
+/// Mapa de profundidad (TrueDepth o LiDAR) ya orientado igual que la imagen, en milímetros.
 struct MapaProfundidad: Codable {
     let ancho: Int
     let alto: Int

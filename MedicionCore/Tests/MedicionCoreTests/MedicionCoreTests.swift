@@ -152,6 +152,7 @@ final class CalculadoraMedicionTests: XCTestCase {
         XCTAssertFalse(p.corregirRotacionCabeza)
         XCTAssertTrue(p.escalaPlanoPupila)
         XCTAssertTrue(p.compensarConvergencia)
+        XCTAssertNil(p.anchoAroConocidoMM)
         XCTAssertEqual(try JSONDecoder().decode(ParametrosMedicion.self, from: JSONEncoder().encode(p)), p)
     }
 
@@ -245,6 +246,62 @@ final class CalculadoraMedicionTests: XCTestCase {
         XCTAssertEqual(CalculadoraMedicion.distanciaVertice(sensor: sensor, parametros: manual), 14)
         XCTAssertEqual(CalculadoraMedicion.distanciaVertice(sensor: DatosSensor(mmPorPx: k), parametros: ParametrosMedicion()),
                        ConstantesOpticas.verticePorDefectoMM)
+    }
+
+    /// LiDAR con un 4 % de error de escala: sin calibrar, todas las medidas salen un 4 % largas; con el ancho de
+    /// aro de la patilla se recuperan las reales.
+    func testAnchoDeAroConocidoCorrigeLaEscala() throws {
+        var lejos = fotoLejos()
+        lejos.sensor.mmPorPx = k * 1.04
+        lejos.sensor.profundidadPlanoMM = 520
+        var p = sinRotacion()
+        let sinCalibrar = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: p))
+        XCTAssertEqual(try XCTUnwrap(sinCalibrar.dnpLejos).derecho, 29.4 * 1.04, accuracy: 1e-9)
+
+        p.anchoAroConocidoMM = 53.7
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: p))
+        XCTAssertEqual(try XCTUnwrap(r.dnpLejos).derecho, 29.4, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.dnpLejos).izquierdo, 30.9, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(r.alturaLejos).derecho, 22.9, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.a, 53.7, accuracy: 1e-9)
+        XCTAssertEqual(r.montura.puente, 17.6, accuracy: 1e-9)
+        // La profundidad del plano se recalcula con la misma focal: 520 / 1,04.
+        let calibrada = CalculadoraMedicion.calibrar(lejos, parametros: p)
+        XCTAssertEqual(try XCTUnwrap(calibrada.sensor.profundidadPlanoMM), 500, accuracy: 1e-9)
+    }
+
+    func testAnchoDeAroConocidoConGiroDeCabeza() throws {
+        var lejos = fotoLejos()
+        lejos.sensor.yawCabezaGrados = 8
+        var p = ParametrosMedicion()
+        p.tipoLente = .monofocal
+        p.anchoAroConocidoMM = 52
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: nil, parametros: p))
+        XCTAssertEqual(r.montura.a, 52, accuracy: 1e-9)
+    }
+
+    func testSinRecuadrosLaCalibracionNoCambiaNada() {
+        var lejos = fotoLejos()
+        lejos.marcas.aroDerecho.temporalX = lejos.marcas.aroDerecho.nasalX
+        lejos.marcas.aroIzquierdo.temporalX = lejos.marcas.aroIzquierdo.nasalX
+        var p = sinRotacion()
+        p.anchoAroConocidoMM = 52
+        XCTAssertEqual(CalculadoraMedicion.calibrar(lejos, parametros: p), lejos)
+    }
+
+    /// Cámara trasera en lejos: sin seguimiento facial no hay centro de rotación; se toma el de la foto de cerca.
+    func testCentroDeRotacionDeLaFotoDeCercaSiLejosNoLoMide() throws {
+        var cerca = fotoCerca()
+        cerca.sensor.ercMedidoMM = ParOjos(derecho: 23.5, izquierdo: 24.5)
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: cerca, parametros: sinRotacion()))
+        XCTAssertEqual(r.centroRotacion, ParOjos(derecho: 23.5, izquierdo: 24.5))
+        XCTAssertEqual(r.distanciaVertice, 24 - ConstantesOpticas.corneaACentroRotacionMM, accuracy: 1e-9)
+
+        // Si la de lejos lo mide, manda la de lejos.
+        var lejos = fotoLejos()
+        lejos.sensor.ercMedidoMM = ParOjos(ambos: 26)
+        let r2 = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: cerca, parametros: sinRotacion()))
+        XCTAssertEqual(r2.centroRotacion, ParOjos(ambos: 26))
     }
 
     func testReflejoCornealSeUsaSoloSiSePide() throws {

@@ -194,6 +194,17 @@ public enum TipoFoto: String, Codable, CaseIterable, Identifiable, Sendable {
     public var nombre: String { self == .lejos ? "Lejos" : "Cerca" }
 }
 
+/// Cámara con la que se tomó una foto.
+/// - frontal: TrueDepth con seguimiento facial de ARKit (centros de los ojos y pose de la cabeza).
+/// - trasera: cámara principal con LiDAR. Tiene más resolución, pero ARKit no sigue la cara: el giro de la cabeza
+///   sale de Vision y no se mide el centro de rotación.
+public enum CamaraCaptura: String, Codable, CaseIterable, Sendable {
+    case frontal
+    case trasera
+
+    public var nombre: String { self == .frontal ? "Frontal" : "Trasera" }
+}
+
 /// Tipo de sesión: qué fotos hay que tomar.
 public enum TipoSesion: String, Codable, CaseIterable, Identifiable, Sendable {
     case lejos
@@ -270,13 +281,16 @@ public struct ParametrosMedicion: Codable, Equatable, Sendable {
     public var escalaPlanoPupila: Bool = true
     /// Foto de lejos: el cliente mira la cámara (a unos 40 cm), no el infinito; se compensa esa convergencia.
     public var compensarConvergencia: Bool = true
+    /// Ancho del aro (A) impreso en la patilla. Si se indica, fija la escala de cada foto con el ancho de los
+    /// recuadros de los aros en lugar de con la profundidad del sensor (ver `CalculadoraMedicion.calibrar`).
+    public var anchoAroConocidoMM: Double?
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case tipoLente, tipoMontura, biselMM, distanciaLecturaCM, corredorMM, distanciaVerticeManualMM
         case anguloPantoscopicoManualGrados, curvaManualGrados, usarReflejoCorneal, corregirRotacionCabeza
-        case escalaPlanoPupila, compensarConvergencia
+        case escalaPlanoPupila, compensarConvergencia, anchoAroConocidoMM
     }
 
     /// Cada campo es opcional al leer, para que las mediciones guardadas antes de añadir uno sigan abriéndose.
@@ -295,6 +309,7 @@ public struct ParametrosMedicion: Codable, Equatable, Sendable {
         corregirRotacionCabeza = try c.decodeIfPresent(Bool.self, forKey: .corregirRotacionCabeza) ?? d.corregirRotacionCabeza
         escalaPlanoPupila = try c.decodeIfPresent(Bool.self, forKey: .escalaPlanoPupila) ?? d.escalaPlanoPupila
         compensarConvergencia = try c.decodeIfPresent(Bool.self, forKey: .compensarConvergencia) ?? d.compensarConvergencia
+        anchoAroConocidoMM = try c.decodeIfPresent(Double.self, forKey: .anchoAroConocidoMM)
     }
 }
 
