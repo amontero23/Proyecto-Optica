@@ -1,4 +1,5 @@
 import ARKit
+import AVFoundation
 import CoreMotion
 import Observation
 import SceneKit
@@ -121,6 +122,7 @@ final class CapturaController: NSObject, ARSessionDelegate {
         self.foto = foto
         let nueva = Self.camara(para: foto, preferenciaLejos: preferenciaLejos)
         guard nueva != camara || !activa else { return }
+        if camara == .trasera { linterna(false) }
         camara = nueva
         iniciar()
     }
@@ -179,7 +181,27 @@ final class CapturaController: NSObject, ARSessionDelegate {
         }
     }
 
+    /// Flash de la cámara trasera: ARKit no dispara el flash, así que se enciende la linterna (el mismo LED) un
+    /// momento antes de capturar. El reflejo que deja en la córnea queda junto al objetivo, como el de la frontal.
+    func linterna(_ encendida: Bool) {
+        guard camara == .trasera || !encendida,
+              let dispositivo = ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera,
+              dispositivo.hasTorch else { return }
+        do {
+            try dispositivo.lockForConfiguration()
+            if encendida {
+                try dispositivo.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
+            } else if dispositivo.torchMode != .off {
+                dispositivo.torchMode = .off
+            }
+            dispositivo.unlockForConfiguration()
+        } catch {
+            // Sin linterna la foto se toma igual.
+        }
+    }
+
     func detener() {
+        if camara == .trasera { linterna(false) }
         sesionAR.pause()
         movimiento.stopDeviceMotionUpdates()
         ultimoFrameConProfundidad = nil

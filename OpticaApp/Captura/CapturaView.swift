@@ -26,6 +26,8 @@ struct CapturaView: View {
     /// Pantalla en blanco y brillo al máximo mientras se dispara, para iluminar la cara.
     @State private var destello = false
     @AppStorage("flashPantalla") private var flashPantalla = false
+    /// Linterna de la cámara trasera al disparar; activada por defecto.
+    @AppStorage("flashTrasera") private var flashTrasera = true
     @AppStorage(CapturaController.claveCamaraLejos) private var camaraLejos: CamaraCaptura = .trasera
 
     static let segundosCuentaAtras = 3
@@ -64,7 +66,7 @@ struct CapturaView: View {
                 }
 
                 VStack(spacing: 12) {
-                    barraSuperior(conTitulo: !tituloEnInstrucciones, conFlash: !trasera)
+                    barraSuperior(conTitulo: !tituloEnInstrucciones, trasera: trasera)
 
                     VStack(spacing: 4) {
                         if tituloEnInstrucciones {
@@ -179,7 +181,7 @@ struct CapturaView: View {
         return pasos.count > 1 ? "Foto \(paso + 1) de \(pasos.count): \(fotoActual.nombre)" : tipoSesion.nombre
     }
 
-    private func barraSuperior(conTitulo: Bool, conFlash: Bool) -> some View {
+    private func barraSuperior(conTitulo: Bool, trasera: Bool) -> some View {
         HStack {
             Button("Cancelar") {
                 cancelarCuenta()
@@ -187,17 +189,18 @@ struct CapturaView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.black.opacity(0.6))
-            if conFlash {
-                Button {
-                    flashPantalla.toggle()
-                } label: {
-                    Label("Flash", systemImage: flashPantalla ? "bolt.fill" : "bolt.slash")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(flashPantalla ? Color.yellow : Color.black.opacity(0.6))
-                .foregroundStyle(flashPantalla ? Color.black : Color.white)
-                .accessibilityLabel(flashPantalla ? "Flash de pantalla activado" : "Flash de pantalla desactivado")
-            } else {
+            // Frontal: flash de pantalla. Trasera: linterna LED. Cada uno recuerda su estado.
+            let flash = trasera ? $flashTrasera : $flashPantalla
+            Button {
+                flash.wrappedValue.toggle()
+            } label: {
+                Label("Flash", systemImage: flash.wrappedValue ? "bolt.fill" : "bolt.slash")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(flash.wrappedValue ? Color.yellow : Color.black.opacity(0.6))
+            .foregroundStyle(flash.wrappedValue ? Color.black : Color.white)
+            .accessibilityLabel(flash.wrappedValue ? "Flash activado" : "Flash desactivado")
+            if trasera {
                 Label("Cámara trasera", systemImage: "camera.rotate")
                     .padding(10)
                     .background(.thinMaterial, in: Capsule())
@@ -251,8 +254,7 @@ struct CapturaView: View {
     private func avisos(orientacionCorrecta: Bool, desalineado: Bool) -> some View {
         let textos = (orientacionCorrecta ? [] : ["Gira el iPad en vertical."])
             + controlador.avisos.map(\.mensaje)
-            + (controlador.avisos.contains(.pocaLuz) && !flashPantalla && controlador.camara == .frontal
-               ? ["Puedes activar el flash de pantalla."] : [])
+            + (controlador.avisos.contains(.pocaLuz) && !flashActivo ? ["Puedes activar el flash."] : [])
             + (orientacionCorrecta && desalineado ? ["Centra los ojos del cliente sobre la línea de la guía."] : [])
         if !textos.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -292,8 +294,13 @@ struct CapturaView: View {
 
     // MARK: Acciones
 
-    /// Cuenta 3, 2, 1 y dispara. Con el flash de pantalla activado, antes de disparar pone la pantalla en blanco
-    /// con el brillo al máximo y espera medio segundo a que la cámara ajuste la exposición.
+    /// Flash que corresponde a la cámara en uso.
+    private var flashActivo: Bool {
+        controlador.camara == .trasera ? flashTrasera : flashPantalla
+    }
+
+    /// Cuenta 3, 2, 1 y dispara. Con flash, antes de disparar lo enciende (pantalla en blanco al máximo brillo con
+    /// la frontal, linterna con la trasera) y espera medio segundo a que la cámara ajuste la exposición.
     private func iniciarCuentaAtras() {
         guard tareaCuenta == nil else { return }
         tareaCuenta = Task { @MainActor in
@@ -303,7 +310,12 @@ struct CapturaView: View {
                 if Task.isCancelled { return }
             }
             cuentaAtras = nil
-            if flashPantalla && controlador.camara == .frontal {
+            if flashTrasera && controlador.camara == .trasera {
+                controlador.linterna(true)
+                try? await Task.sleep(for: .milliseconds(600))
+                capturar()   // copia el frame en el acto; el procesado sigue en segundo plano
+                controlador.linterna(false)
+            } else if flashPantalla && controlador.camara == .frontal {
                 let brillo = Pantalla.brillo
                 destello = true
                 Pantalla.brillo = 1

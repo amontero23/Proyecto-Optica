@@ -65,62 +65,101 @@ struct DibujoMedicion {
                             width: CGFloat(captura.anchoImagen) * mapa.escala,
                             height: CGFloat(captura.altoImagen) * mapa.escala))
 
+        // Las guías llevan una sombra suave para que se lean sobre la piel clara y sobre el fondo.
+        var ctx = ctx
+        ctx.addFilter(.shadow(color: .black.opacity(0.75), radius: 1.5))
+
         let blanco = GraphicsContext.Shading.color(.white)
         let amarillo = GraphicsContext.Shading.color(.yellow)
         let rojo = GraphicsContext.Shading.color(.red)
+        let tope = mmAVista(1.5)   // medio largo de los topes de las cotas
 
-        // Centro del puente
-        let puenteArriba = mapa.aVista(Punto(x: marcas.centroPuenteX, y: min(marcas.aroDerecho.superiorY, marcas.aroIzquierdo.superiorY)))
-        linea(ctx, puenteArriba, CGPoint(x: puenteArriba.x, y: puenteArriba.y - mmAVista(10)), blanco)
+        let superior = min(marcas.aroDerecho.superiorY, marcas.aroIzquierdo.superiorY)
+        let inferior = max(marcas.aroDerecho.inferiorY, marcas.aroIzquierdo.inferiorY)
+        let xPuente = mapa.aVista(Punto(x: marcas.centroPuenteX, y: 0)).x
+        let yArriba = mapa.aVista(Punto(x: 0, y: superior)).y
+        let yAbajo = mapa.aVista(Punto(x: 0, y: inferior)).y
+        let yCotaDNP = yArriba - mmAVista(7)
+        let yCotaPuente = yAbajo + mmAVista(5)
+
+        // Eje del puente: de la cota de DNP a la del puente.
+        linea(ctx, CGPoint(x: xPuente, y: yCotaDNP - tope), CGPoint(x: xPuente, y: yCotaPuente), blanco)
 
         for ojo in Ojo.allCases {
             let aro = marcas.aro(ojo)
             let esquina1 = mapa.aVista(Punto(x: aro.nasalX, y: aro.superiorY))
             let esquina2 = mapa.aVista(Punto(x: aro.temporalX, y: aro.inferiorY))
-            ctx.stroke(Path(CGRect(x: min(esquina1.x, esquina2.x), y: min(esquina1.y, esquina2.y),
-                                   width: abs(esquina2.x - esquina1.x), height: abs(esquina2.y - esquina1.y))),
-                       with: blanco, lineWidth: 1.5)
+            let caja = CGRect(x: min(esquina1.x, esquina2.x), y: min(esquina1.y, esquina2.y),
+                              width: abs(esquina2.x - esquina1.x), height: abs(esquina2.y - esquina1.y))
+            ctx.stroke(Path(caja), with: blanco, lineWidth: 1.5)
 
-            // Pupila (o reflejo corneal)
             let ref = mapa.aVista(marcas.referencia(ojo, usarReflejo: parametros.usarReflejoCorneal))
-            circulo(ctx, ref, radio: mmAVista(5), amarillo)
-            cruz(ctx, ref, tamano: 8, amarillo)
+            let xTemporal = mapa.aVista(Punto(x: aro.temporalX, y: 0)).x
+            let xNasal = mapa.aVista(Punto(x: aro.nasalX, y: 0)).x
+            let yInferior = mapa.aVista(Punto(x: 0, y: aro.inferiorY)).y
+            let haciaFuera: CGFloat = xTemporal < xPuente ? -1 : 1
 
-            // Punto de cerca sobre la foto de lejos
-            if foto == .lejos, let resultado, let p = sesion.puntoCerca(ojo, resultado: resultado) {
-                let cerca = mapa.aVista(p)
-                cruz(ctx, cerca, tamano: 7, rojo)
-                circulo(ctx, cerca, radio: mmAVista(3), amarillo)
+            // Borde del párpado inferior, con una cruz en cada extremo. No da medidas; ayuda con los bifocales.
+            if let yParpado = sesion.parpadoY(ojo, en: foto) {
+                let p = mapa.aVista(Punto(x: marcas.pupila(ojo).x, y: yParpado))
+                let medio = mmAVista(12)
+                let a = CGPoint(x: p.x - medio, y: p.y), b = CGPoint(x: p.x + medio, y: p.y)
+                linea(ctx, a, b, amarillo)
+                cruz(ctx, a, tamano: 5, amarillo)
+                cruz(ctx, b, tamano: 5, amarillo)
             }
 
-            // Cota DNP (encima) y altura (al lado del aro)
-            let yCota = min(esquina1.y, esquina2.y) - mmAVista(6)
-            let xPuente = mapa.aVista(Punto(x: marcas.centroPuenteX, y: 0)).x
-            linea(ctx, CGPoint(x: ref.x, y: yCota), CGPoint(x: xPuente, y: yCota), blanco)
-            linea(ctx, CGPoint(x: ref.x, y: yCota), ref, blanco)
-            if let dnp { texto(ctx, dnp[ojo], en: CGPoint(x: (ref.x + xPuente) / 2, y: yCota - 14)) }
+            // Cruz de la pupila: horizontal del borde temporal al eje del puente; vertical de la cota de DNP al
+            // borde inferior del aro.
+            linea(ctx, CGPoint(x: xTemporal, y: ref.y), CGPoint(x: xPuente, y: ref.y), blanco)
+            linea(ctx, CGPoint(x: ref.x, y: yCotaDNP - tope), CGPoint(x: ref.x, y: yInferior), blanco)
 
-            let xTemporal = mapa.aVista(Punto(x: aro.temporalX, y: 0)).x
-            let yInferior = mapa.aVista(Punto(x: 0, y: aro.inferiorY)).y
-            linea(ctx, CGPoint(x: xTemporal, y: ref.y), CGPoint(x: xTemporal, y: yInferior), blanco)
-            let haciaFuera: CGFloat = xTemporal < xPuente ? -28 : 28
-            if let altura { texto(ctx, altura[ojo], en: CGPoint(x: xTemporal + haciaFuera, y: (ref.y + yInferior) / 2)) }
+            // Pupila (o reflejo corneal)
+            circulo(ctx, ref, radio: mmAVista(4), amarillo)
+            cruz(ctx, ref, tamano: 8, amarillo)
+
+            // Sobre la foto de lejos: punto de cerca (cruz roja) y, en progresivos, la zona de cerca con la longitud
+            // de pasillo elegida (círculo amarillo). El óptico elige el pasillo que deja la cruz dentro del círculo.
+            if foto == .lejos, let resultado {
+                if parametros.tipoLente == .progresivo, let p = sesion.puntoPasillo(ojo, resultado: resultado) {
+                    circulo(ctx, mapa.aVista(p), radio: mmAVista(ConstantesOpticas.radioZonaCercaMM), amarillo)
+                }
+                if let p = sesion.puntoCerca(ojo, resultado: resultado) {
+                    cruz(ctx, mapa.aVista(p), tamano: 7, rojo)
+                }
+            }
+
+            // Cota DNP: del eje del puente a la pupila, por encima de los aros.
+            linea(ctx, CGPoint(x: ref.x, y: yCotaDNP), CGPoint(x: xPuente, y: yCotaDNP), blanco)
+            if let dnp { texto(ctx, dnp[ojo], en: CGPoint(x: (ref.x + xPuente) / 2, y: yCotaDNP - 14)) }
+
+            // Cota de altura: por fuera del lado temporal, de la pupila al borde inferior, con topes.
+            let xAltura = xTemporal + haciaFuera * mmAVista(3)
+            linea(ctx, CGPoint(x: xAltura, y: ref.y), CGPoint(x: xAltura, y: yInferior), blanco)
+            for y in [ref.y, yInferior] {
+                linea(ctx, CGPoint(x: xAltura - tope * 2, y: y), CGPoint(x: xAltura + tope * 2, y: y), blanco)
+            }
+            if let altura {
+                texto(ctx, altura[ojo], en: CGPoint(x: xAltura + haciaFuera * 30, y: (ref.y + yInferior) / 2))
+            }
+
+            // Línea vertical del borde nasal hasta la cota del puente.
+            linea(ctx, CGPoint(x: xNasal, y: yInferior), CGPoint(x: xNasal, y: yCotaPuente + tope), blanco)
         }
 
-        // Puente (P)
-        let nasalD = mapa.aVista(Punto(x: marcas.aroDerecho.nasalX, y: marcas.aroDerecho.inferiorY))
-        let nasalI = mapa.aVista(Punto(x: marcas.aroIzquierdo.nasalX, y: marcas.aroIzquierdo.inferiorY))
-        let yPuente = max(nasalD.y, nasalI.y) - mmAVista(4)
-        linea(ctx, CGPoint(x: nasalD.x, y: yPuente), CGPoint(x: nasalI.x, y: yPuente), blanco)
+        // Cota del puente (P), por debajo de los aros.
+        let xNasalD = mapa.aVista(Punto(x: marcas.aroDerecho.nasalX, y: 0)).x
+        let xNasalI = mapa.aVista(Punto(x: marcas.aroIzquierdo.nasalX, y: 0)).x
+        linea(ctx, CGPoint(x: xNasalD, y: yCotaPuente), CGPoint(x: xNasalI, y: yCotaPuente), blanco)
         texto(ctx, abs(marcas.aroIzquierdo.nasalX - marcas.aroDerecho.nasalX) * k,
-              en: CGPoint(x: (nasalD.x + nasalI.x) / 2, y: yPuente - 14))
+              en: CGPoint(x: (xNasalD + xNasalI) / 2, y: yCotaPuente + 16))
     }
 
     private func linea(_ ctx: GraphicsContext, _ a: CGPoint, _ b: CGPoint, _ color: GraphicsContext.Shading) {
         var p = Path()
         p.move(to: a)
         p.addLine(to: b)
-        ctx.stroke(p, with: color, lineWidth: 1.2)
+        ctx.stroke(p, with: color, lineWidth: 1.4)
     }
 
     private func circulo(_ ctx: GraphicsContext, _ c: CGPoint, radio: CGFloat, _ color: GraphicsContext.Shading) {
@@ -139,7 +178,7 @@ struct DibujoMedicion {
 
     private func texto(_ ctx: GraphicsContext, _ valor: Double, en punto: CGPoint) {
         let t = Text(String(format: "%.1f", valor))
-            .font(.system(size: 20, weight: .bold))
+            .font(.system(size: 22, weight: .bold))
             .foregroundStyle(.white)
         ctx.draw(t, at: punto)
     }

@@ -8,11 +8,14 @@ import MedicionCore
 enum Asa: Hashable, Identifiable {
     case pupila(Ojo)
     case borde(Ojo, BordeAro)
+    /// Línea del borde del párpado inferior (solo se mueve en vertical).
+    case parpado(Ojo)
 
     var id: String {
         switch self {
         case .pupila(let o): return "pupila-\(o.rawValue)"
         case .borde(let o, let b): return "borde-\(o.rawValue)-\(b.rawValue)"
+        case .parpado(let o): return "parpado-\(o.rawValue)"
         }
     }
 }
@@ -31,11 +34,8 @@ final class SesionMedicion: Identifiable {
     @ObservationIgnored var guardada: MedicionGuardada?
     /// Fotos repetidas desde que se abrió la medición: al guardar hay que reescribir su JPEG.
     @ObservationIgnored private var fotosRepetidas: Set<TipoFoto> = []
-    /// Medición recién capturada: al abrirla se lanza el asistente de ajuste de marcas.
-    @ObservationIgnored var ajustePendiente = false
 
     init(tipoSesion: TipoSesion, fotos: [TipoFoto: FotoProcesada]) {
-        ajustePendiente = true
         imagenes = fotos.mapValues(\.imagen)
         registro = RegistroMedicion(tipoSesion: tipoSesion, lejos: fotos[.lejos]?.captura, cerca: fotos[.cerca]?.captura)
     }
@@ -72,6 +72,20 @@ final class SesionMedicion: Identifiable {
                                               parametros: registro.parametros, mmPorPx: k)
     }
 
+    /// Centro de la zona de cerca con la longitud de pasillo elegida, sobre la foto de lejos.
+    func puntoPasillo(_ ojo: Ojo, resultado: ResultadoMedicion) -> Punto? {
+        guard let lejos = registro.lejos, let k = mmPorPx(.lejos) else { return nil }
+        return CalculadoraMedicion.puntoPasillo(ojo, marcasLejos: lejos.marcas, resultado: resultado,
+                                                parametros: registro.parametros, mmPorPx: k)
+    }
+
+    /// Borde del párpado inferior: el marcado o, en mediciones anteriores, 5 mm bajo la pupila como punto de partida.
+    func parpadoY(_ ojo: Ojo, en foto: TipoFoto) -> Double? {
+        guard let captura = registro.captura(foto) else { return nil }
+        if let y = captura.marcas.parpadoY(ojo) { return y }
+        return captura.marcas.pupila(ojo).y + 5 / (mmPorPx(foto) ?? captura.mmPorPx)
+    }
+
     // MARK: Edición
 
     func posicion(_ asa: Asa, en foto: TipoFoto) -> Punto? {
@@ -81,6 +95,8 @@ final class SesionMedicion: Identifiable {
             return captura.marcas.referencia(ojo, usarReflejo: registro.parametros.usarReflejoCorneal)
         case .borde(let ojo, let borde):
             return captura.marcas.aro(ojo).puntoMedio(borde)
+        case .parpado(let ojo):
+            return parpadoY(ojo, en: foto).map { Punto(x: captura.marcas.pupila(ojo).x, y: $0) }
         }
     }
 
@@ -100,6 +116,8 @@ final class SesionMedicion: Identifiable {
             aro[borde] = borde.esVertical ? x : y
             captura.marcas.fijarAro(ojo, aro)
             captura.monturaDetectada = nil   // el óptico ya colocó el aro a mano: el aviso deja de aplicar
+        case .parpado(let ojo):
+            captura.marcas.fijarParpadoY(ojo, y)
         }
         registro.fijarCaptura(captura, foto)
     }

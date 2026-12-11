@@ -189,4 +189,23 @@ public enum CalculadoraMedicion {
         return Punto(x: r.x + haciaNasal * inset[ojo] / k,
                      y: marcas.aro(ojo).inferiorY - alturaCerca[ojo] / k)
     }
+
+    /// Centro de la zona de cerca del progresivo con la longitud de pasillo elegida, dibujado sobre la foto de
+    /// lejos: `corredorMM` por debajo de la pupila (cruz de montaje) y desplazado el inset hacia nasal. El óptico
+    /// elige el pasillo que deja el punto de cerca (`puntoCerca`) dentro de este círculo. nil si no hay inset.
+    public static func puntoPasillo(_ ojo: Ojo, marcasLejos marcas: MarcasImagen, resultado: ResultadoMedicion,
+                                    parametros: ParametrosMedicion, mmPorPx k: Double) -> Punto? {
+        guard let inset = resultado.inset else { return nil }
+        let r = marcas.referencia(ojo, usarReflejo: parametros.usarReflejoCorneal)
+        let haciaNasal: Double = marcas.centroPuenteX >= r.x ? 1 : -1
+        return Punto(x: r.x + haciaNasal * inset[ojo] / k, y: r.y + parametros.corredorMM / k)
+    }
+
+    /// Longitud de pasillo que lleva la zona de cerca al punto de cerca medido: la diferencia media entre la altura
+    /// de lejos y la de cerca, redondeada a la longitud disponible más próxima. nil si la cerca no se midió.
+    public static func pasilloSugerido(_ resultado: ResultadoMedicion) -> Double? {
+        guard resultado.cercaMedida, let lejos = resultado.alturaLejos, let cerca = resultado.alturaCerca else { return nil }
+        let ideal = (lejos.derecho - cerca.derecho + lejos.izquierdo - cerca.izquierdo) / 2
+        return ConstantesOpticas.longitudesPasilloMM.min { abs($0 - ideal) < abs($1 - ideal) }
+    }
 }

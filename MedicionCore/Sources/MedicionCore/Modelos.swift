@@ -115,16 +115,29 @@ public struct MarcasImagen: Codable, Equatable, Sendable {
     public var reflejoIzquierdo: Punto?
     public var aroDerecho: Aro
     public var aroIzquierdo: Aro
+    /// Altura (y en píxeles) del borde del párpado inferior de cada ojo. Es solo una guía visual, que ayuda a
+    /// situar el segmento de los bifocales; no interviene en ninguna medida. nil en mediciones anteriores.
+    public var parpadoDerechoY: Double?
+    public var parpadoIzquierdoY: Double?
 
     public init(pupilaDerecha: Punto, pupilaIzquierda: Punto,
                 reflejoDerecho: Punto? = nil, reflejoIzquierdo: Punto? = nil,
-                aroDerecho: Aro, aroIzquierdo: Aro) {
+                aroDerecho: Aro, aroIzquierdo: Aro,
+                parpadoDerechoY: Double? = nil, parpadoIzquierdoY: Double? = nil) {
         self.pupilaDerecha = pupilaDerecha
         self.pupilaIzquierda = pupilaIzquierda
         self.reflejoDerecho = reflejoDerecho
         self.reflejoIzquierdo = reflejoIzquierdo
         self.aroDerecho = aroDerecho
         self.aroIzquierdo = aroIzquierdo
+        self.parpadoDerechoY = parpadoDerechoY
+        self.parpadoIzquierdoY = parpadoIzquierdoY
+    }
+
+    public func parpadoY(_ ojo: Ojo) -> Double? { ojo == .derecho ? parpadoDerechoY : parpadoIzquierdoY }
+
+    public mutating func fijarParpadoY(_ ojo: Ojo, _ y: Double?) {
+        if ojo == .derecho { parpadoDerechoY = y } else { parpadoIzquierdoY = y }
     }
 
     public func pupila(_ ojo: Ojo) -> Punto { ojo == .derecho ? pupilaDerecha : pupilaIzquierda }
@@ -159,6 +172,7 @@ public struct MarcasImagen: Codable, Equatable, Sendable {
         swap(&pupilaDerecha, &pupilaIzquierda)
         swap(&reflejoDerecho, &reflejoIzquierdo)
         swap(&aroDerecho, &aroIzquierdo)
+        swap(&parpadoDerechoY, &parpadoIzquierdoY)
     }
 
     /// Aros iniciales a partir de las pupilas, con medidas típicas de montura
@@ -269,8 +283,10 @@ public struct ParametrosMedicion: Codable, Equatable, Sendable {
     public var biselMM: Double = 0.4
     /// Solo se usa para estimar la cerca cuando no hay foto de cerca.
     public var distanciaLecturaCM: Double = 40
-    /// Solo se usa para estimar la altura de cerca cuando no hay foto de cerca.
-    public var corredorMM: Double = 11
+    /// Longitud del pasillo del progresivo: de la cruz de montaje (pupila de lejos) a la zona de cerca. El óptico
+    /// elige la que deja el punto de cerca medido dentro del círculo de cerca (`CalculadoraMedicion.puntoPasillo`).
+    /// Sin foto de cerca, además, estima la altura de cerca.
+    public var corredorMM: Double = 16
     /// Si es nil se usa la medida con el sensor (o el valor por defecto).
     public var distanciaVerticeManualMM: Double?
     public var anguloPantoscopicoManualGrados: Double?
@@ -402,4 +418,8 @@ public enum ConstantesOpticas {
     /// curvas de 0–15° y ángulos pantoscópicos de 0–15°): suelen salir de medir lo que hay detrás del aro.
     public static let maxCurvaMedidaGrados = 20.0
     public static let maxInclinacionMarcoGrados = 20.0
+    /// Radio del círculo que representa la zona de cerca del progresivo sobre la foto.
+    public static let radioZonaCercaMM = 3.0
+    /// Longitudes de pasillo que se ofrecen para los progresivos.
+    public static let longitudesPasilloMM: [Double] = Array(stride(from: 10.0, through: 20.0, by: 1.0))
 }

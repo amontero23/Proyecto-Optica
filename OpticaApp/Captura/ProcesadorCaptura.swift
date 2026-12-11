@@ -43,6 +43,9 @@ enum ProcesadorCaptura {
         var marcas = MarcasImagen.estimacionInicial(pupilaDerecha: pupilaD, pupilaIzquierda: pupilaI, mmPorPx: kEstimada)
         marcas.reflejoDerecho = AnalisisLuminancia.reflejoCorneal(en: gris, cerca: pupilaD, radio: radio)
         marcas.reflejoIzquierdo = AnalisisLuminancia.reflejoCorneal(en: gris, cerca: pupilaI, radio: radio)
+        // Párpado inferior: el de Vision, o 5 mm bajo la pupila si no lo encontró.
+        marcas.parpadoDerechoY = cara.parpadoDerechoY ?? pupilaD.y + 5 / kEstimada
+        marcas.parpadoIzquierdoY = cara.parpadoIzquierdoY ?? pupilaI.y + 5 / kEstimada
 
         // Si se ve el borde inferior de los aros, se usa como punto de partida de la altura.
         let bordes = AnalisisLuminancia.bordesInferioresAros(en: gris, pupilaDerecha: pupilaD,
@@ -165,6 +168,9 @@ enum ProcesadorCaptura {
         /// cliente), o nil si no se pudo estimar. Ver `yawConSigno`.
         let yawGrados: Double?
         let pitchGrados: Double?
+        /// Punto más bajo del contorno de cada ojo según Vision: el borde del párpado inferior.
+        let parpadoDerechoY: Double?
+        let parpadoIzquierdoY: Double?
     }
 
     /// Pupilas con Vision, ordenadas por x (la primera es la del ojo derecho del cliente), y la pose de la cabeza.
@@ -206,7 +212,23 @@ enum ProcesadorCaptura {
             yawConSigno(magnitudGrados: abs(Geometria.grados(v.doubleValue)), narizX: narizX, pupilaDerecha: d, pupilaIzquierda: i)
         }
         let pitch = (pose?.pitch ?? cara.pitch).map { Geometria.grados($0.doubleValue) }
-        return CaraDetectada(pupilaDerecha: d, pupilaIzquierda: i, yawGrados: yaw, pitchGrados: pitch)
+
+        // Párpados: contorno de cada ojo, asignado por cercanía a cada pupila (los nombres de Vision no aclaran
+        // si «left» es el del cliente o el del observador).
+        let contornos = [cara.landmarks?.leftEye, cara.landmarks?.rightEye].compactMap { region -> [Punto]? in
+            guard let puntos = region?.pointsInImage(imageSize: tamano), !puntos.isEmpty else { return nil }
+            return puntos.map { Punto(x: Double($0.x), y: Double(tamano.height - $0.y)) }
+        }
+        func parpado(_ pupila: Punto) -> Double? {
+            let contorno = contornos.min { a, b in
+                abs(a.map(\.x).reduce(0, +) / Double(a.count) - pupila.x)
+                    < abs(b.map(\.x).reduce(0, +) / Double(b.count) - pupila.x)
+            }
+            // Debe quedar por debajo de la pupila; si no, el contorno no es fiable.
+            return contorno?.map(\.y).max().flatMap { $0 > pupila.y ? $0 : nil }
+        }
+        return CaraDetectada(pupilaDerecha: d, pupilaIzquierda: i, yawGrados: yaw, pitchGrados: pitch,
+                             parpadoDerechoY: parpado(d), parpadoIzquierdoY: parpado(i))
     }
 
     /// Por debajo de esta fracción de la distancia entre pupilas, el desplazamiento de la nariz no indica el lado

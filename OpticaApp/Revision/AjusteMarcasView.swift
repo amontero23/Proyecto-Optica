@@ -62,12 +62,9 @@ struct AjusteMarcasView: View {
                 barraInferior
             }
             .padding()
-            .background(Color.black)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle(pasos.indices.contains(indice) ? "Foto de \(pasos[indice].foto.nombre.lowercased())" : "")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.black, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") {
@@ -77,9 +74,6 @@ struct AjusteMarcasView: View {
                 }
             }
         }
-        // Oscuro solo en el asistente: preferredColorScheme cambiaría toda la ventana,
-        // porque el asistente se muestra en lugar del contenido y no como presentación.
-        .environment(\.colorScheme, .dark)
         .tint(marca.color)
     }
 
@@ -89,7 +83,8 @@ struct AjusteMarcasView: View {
         switch paso.tipo {
         case .pupilas:
             let objetivo = sesion.registro.parametros.usarReflejoCorneal ? "el reflejo corneal" : "el centro de la pupila"
-            return "Coloque el centro de cada retícula sobre \(objetivo). Arrastre desde cualquier parte de la retícula."
+            return "Coloque el centro de cada retícula sobre \(objetivo) y cada línea amarilla en el borde del párpado "
+                + "inferior. Arrastre desde cualquier parte de la retícula."
         case .montura:
             return "Ajuste cada recuadro al borde de la lente: arriba, abajo, lado nasal y lado temporal."
         }
@@ -150,7 +145,7 @@ struct AjusteMarcasView: View {
             HStack(spacing: 8) {
                 ForEach(pasos.indices, id: \.self) { i in
                     Circle()
-                        .fill(Color.white.opacity(i == indice ? 1 : 0.35))
+                        .fill(Color.primary.opacity(i == indice ? 1 : 0.25))
                         .frame(width: 8, height: 8)
                 }
             }
@@ -174,11 +169,13 @@ private enum Manejador: Hashable {
     case pupila(Ojo)
     case borde(Ojo, BordeAro)
     case esquina(Ojo, vertical: BordeAro, horizontal: BordeAro)
+    /// Línea del párpado inferior: se ajusta en el mismo paso que las pupilas, que es el de más zoom sobre los ojos.
+    case parpado(Ojo)
 
     static func de(_ tipo: PasoAjuste.Tipo) -> [Manejador] {
         switch tipo {
         case .pupilas:
-            return Ojo.allCases.map { .pupila($0) }
+            return Ojo.allCases.map { .parpado($0) } + Ojo.allCases.map { .pupila($0) }
         case .montura:
             return Ojo.allCases.flatMap { ojo -> [Manejador] in
                 let bordes = BordeAro.allCases.map { Manejador.borde(ojo, $0) }
@@ -199,8 +196,18 @@ private enum Manejador: Hashable {
         case .esquina(let ojo, let v, let h):
             guard let aro = sesion.registro.captura(foto)?.marcas.aro(ojo) else { return nil }
             return Punto(x: aro[v], y: aro[h])
+        case .parpado(let ojo):
+            // El asa va en el extremo temporal de la línea, para no tapar la pupila.
+            guard let p = sesion.posicion(.parpado(ojo), en: foto),
+                  let marcas = sesion.registro.captura(foto)?.marcas,
+                  let k = sesion.mmPorPx(foto) else { return nil }
+            let haciaTemporal: Double = p.x < marcas.centroPuenteX ? -1 : 1
+            return Punto(x: p.x + haciaTemporal * Self.medioLargoParpadoMM / k, y: p.y)
         }
     }
+
+    /// Mitad del largo de la línea del párpado, a cada lado de la pupila.
+    static let medioLargoParpadoMM = 12.0
 
     func mover(en sesion: SesionMedicion, foto: TipoFoto, a p: Punto) {
         switch self {
@@ -211,6 +218,8 @@ private enum Manejador: Hashable {
         case .esquina(let ojo, let v, let h):
             sesion.mover(.borde(ojo, v), en: foto, a: p)
             sesion.mover(.borde(ojo, h), en: foto, a: p)
+        case .parpado(let ojo):
+            sesion.mover(.parpado(ojo), en: foto, a: p)   // solo cuenta la y
         }
     }
 
@@ -289,6 +298,7 @@ private struct LienzoAjuste: View {
         case .pupila: Reticula()
         case .borde(_, let borde): AsaBorde(vertical: borde.esVertical)
         case .esquina: AsaEsquina()
+        case .parpado: AsaBorde(vertical: false, color: .yellow)
         }
     }
 
@@ -298,7 +308,20 @@ private struct LienzoAjuste: View {
                  in: CGRect(x: origen.x, y: origen.y,
                             width: CGFloat(captura.anchoImagen) * mapa.escala,
                             height: CGFloat(captura.altoImagen) * mapa.escala))
-        guard paso.tipo == .montura else { return }
+        guard paso.tipo == .montura else {
+            // Paso de pupilas: líneas del párpado inferior.
+            let k = sesion.mmPorPx(paso.foto) ?? captura.mmPorPx
+            for ojo in Ojo.allCases {
+                guard let p = sesion.posicion(.parpado(ojo), en: paso.foto) else { continue }
+                let medio = Manejador.medioLargoParpadoMM / k
+                let a = mapa.aVista(Punto(x: p.x - medio, y: p.y)), b = mapa.aVista(Punto(x: p.x + medio, y: p.y))
+                var linea = Path()
+                linea.move(to: a)
+                linea.addLine(to: b)
+                ctx.stroke(linea, with: .color(.yellow), lineWidth: 2)
+            }
+            return
+        }
 
         let marcas = captura.marcas
         for ojo in Ojo.allCases {
@@ -382,13 +405,14 @@ private struct Reticula: View {
 /// Asa en el centro de un borde: flechas en la dirección en que se mueve.
 private struct AsaBorde: View {
     let vertical: Bool
+    var color: Color = .white
 
     var body: some View {
         Image(systemName: vertical ? "arrow.left.and.right" : "arrow.up.and.down")
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(.black)
             .frame(width: 24, height: 24)
-            .background(.white, in: Circle())
+            .background(color, in: Circle())
             .shadow(color: .black.opacity(0.6), radius: 1.5)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())

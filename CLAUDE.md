@@ -49,7 +49,8 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 - `OpticaApp/` es la app SwiftUI solo para iPad, en horizontal y en vertical. Usa SwiftData para el
   almacenamiento local. Arranca en `InicioView`, un menú con tres secciones (`SeccionInicio`): Medición
   (`MedicionesView`, la lista de mediciones), Try On y Monturas. Las dos últimas son pantallas provisionales
-  (`TryOnView`, `MonturasView`) para fases posteriores.
+  (`TryOnView`, `MonturasView`) para fases posteriores. La app va siempre en tema claro
+  (`.preferredColorScheme(.light)` en la raíz), también en el asistente de marcas.
 - **Marcas**: Grupo Ópticas GLD tiene 3 marcas (`Marca`, en `OpticaApp/Marca/`): Ópticas Dr. Max, Combo Óptica
   y una tercera aún sin definir (`marca3`). La marca activa se elige en `AjustesView`, se guarda con
   `@AppStorage(Marca.claveAlmacen)` y define el logo (`LogoMarca`, imagen `Logo-<rawValue>`) y los colores
@@ -75,15 +76,17 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      El botón de captura va a los dos lados, en la parte baja (a media altura el dedo tapa la cámara, que en
      horizontal queda en el centro de un lateral). Al pulsarlo hay una cuenta atrás de 3 s, que se muestra bajo
      el punto «Mire aquí» junto a la cámara (`LadoCamara`). Con el flash de pantalla activado, al disparar la
-     pantalla se pone en blanco con el brillo al máximo durante medio segundo.
+     pantalla se pone en blanco con el brillo al máximo durante medio segundo (solo con la frontal).
   2. `CapturaController` usa ARKit y CoreMotion, valida la pose y la luz con límites distintos para lejos y
      cerca, y copia el frame en un `CapturaCruda`. Con la frontal usa `ARFaceTrackingConfiguration`. Con la trasera
      usa `ARWorldTrackingConfiguration` con `sceneDepth`/`smoothedSceneDepth` (LiDAR), a 4K si se puede; si la
      sesión 4K falla, la relanza con el formato por defecto. ARKit no sigue caras con la trasera, así que la
      vista previa detecta la cara con Vision (`AnalisisVistaPrevia`) unas diez veces por segundo. En progresivos
      la sesión cambia de cámara entre la foto de lejos y la de cerca (`preparar(foto:preferenciaLejos:)`).
-     Con la trasera no hay punto «Mire aquí» ni flash de pantalla: el cliente mira el objetivo y la cuenta atrás
-     sale grande en el centro, para el óptico.
+     Con la trasera no hay punto «Mire aquí»: el cliente mira el objetivo y la cuenta atrás sale grande en el
+     centro, para el óptico. Su flash es la linterna LED (`CapturaController.linterna`, mediante
+     `configurableCaptureDeviceForPrimaryCamera`), que se enciende 0,6 s antes de disparar. Está activada por
+     defecto (`@AppStorage("flashTrasera")`).
   3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
      y genera las marcas iniciales. Busca el borde inferior de los aros
      (`AnalisisLuminancia.bordesInferioresAros`): si lo encuentra, fija ahí la altura inicial. Como en las
@@ -93,12 +96,23 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      (imagen + `CapturaMedicion`).
   4. `SesionMedicion` (`@Observable`) guarda las imágenes y el `RegistroMedicion`, y recalcula con
      `CalculadoraMedicion.calcular(lejos:cerca:parametros:)` cada vez que cambia algo.
-  5. `MedicionView` muestra la foto elegida (lejos o cerca) con `FotoMedicionView` y `PanelesResultadosView`.
+  5. `MedicionView` se abre directamente tras cada captura. Todo cabe sin desplazarse: arriba, la foto elegida
+     (lejos o cerca) con `FotoMedicionView`, que ocupa el espacio libre y lleva rótulos encima; debajo,
+     `PanelesResultadosView`, compacto para que los cinco paneles quepan en una fila en horizontal. Las opciones
+     y el diagnóstico (`OpcionesMedicionView`, «Intercambiar D/I») están en la hoja «Opciones».
+     `FotoMedicionView` dibuja estas guías: boxing, cruz de la pupila, eje del puente, cotas de DNP, altura y
+     puente con topes, y la línea amarilla del borde del párpado inferior con cruces en los extremos
+     (`MarcasImagen.parpado*Y`: la detecta Vision y se ajusta en el paso de pupilas del asistente; no da medidas,
+     solo ayuda con los bifocales).
+     En la foto de lejos, la cruz roja es el punto de cerca (`puntoCerca`). En progresivos, el círculo amarillo es
+     la zona de cerca con la longitud de pasillo elegida (`puntoPasillo`: `corredorMM` bajo la pupila, desplazada
+     el inset). El óptico elige el pasillo en el rótulo amarillo del pie de la foto, de forma que la cruz quede
+     dentro del círculo; el menú marca el sugerido (`pasilloSugerido`, la altura de lejos menos la de cerca).
      Las marcas se corrigen en `AjusteMarcasView`, un asistente con dos pasos por foto: primero las pupilas
      (retículas) y luego los recuadros boxing de los aros (asas en esquinas y bordes). El arrastre es relativo: la
-     marca no salta bajo el dedo, y las pupilas se mueven a media velocidad. El asistente se abre solo después de
-     una captura (`SesionMedicion.ajustePendiente`) y después de repetir una foto, y también con «Ajustar
-     marcas». Se muestra en lugar del contenido, no como otra presentación. «Repetir foto» abre `CapturaView`
+     marca no salta bajo el dedo, y las pupilas se mueven a media velocidad. El asistente solo se abre a petición
+     del usuario («Ajustar marcas», para la foto que se está viendo). Se muestra en lugar del contenido, no como
+     otra presentación. «Repetir foto» abre `CapturaView`
      con `soloFoto` y sustituye esa foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al
      guardar se reescribe su JPEG).
 - `RegistroMedicion` guarda los datos de entrada: cliente, identificación y notas (las dos últimas opcionales

@@ -343,6 +343,47 @@ final class CalculadoraMedicionTests: XCTestCase {
         XCTAssertEqual(lejos.marcas.aroDerecho.inferiorY - punto.y, 17.6 / k, accuracy: 1e-9)
     }
 
+    func testPuntoDelPasilloBajoLaPupila() throws {
+        let lejos = fotoLejos()
+        var p = sinRotacion()
+        p.corredorMM = 16
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: fotoCerca(), parametros: p))
+        let punto = try XCTUnwrap(CalculadoraMedicion.puntoPasillo(.derecho, marcasLejos: lejos.marcas, resultado: r,
+                                                                   parametros: p, mmPorPx: k))
+        XCTAssertEqual(punto.x - lejos.marcas.pupilaDerecha.x, 1.1 / k, accuracy: 1e-9)
+        XCTAssertEqual(punto.y - lejos.marcas.pupilaDerecha.y, 16 / k, accuracy: 1e-9)
+    }
+
+    func testPasilloSugerido() throws {
+        // Lejos 22,9 / 23,3 y cerca 17,6 / 17,6: diferencia media 5,5 → la más próxima disponible es 10.
+        let r = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: fotoCerca(), parametros: sinRotacion()))
+        XCTAssertEqual(CalculadoraMedicion.pasilloSugerido(r), 10)
+
+        var lejos = fotoLejos()
+        lejos.marcas = marcas(dnp: ParOjos(derecho: 29.4, izquierdo: 30.9), altura: ParOjos(ambos: 33.4), escala: k)
+        let r2 = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: lejos, cerca: fotoCerca(), parametros: sinRotacion()))
+        XCTAssertEqual(CalculadoraMedicion.pasilloSugerido(r2), 16)   // 33,4 − 17,6 = 15,8
+
+        // Sin foto de cerca no hay nada que sugerir.
+        let estimada = try XCTUnwrap(CalculadoraMedicion.calcular(lejos: fotoLejos(), cerca: nil, parametros: ParametrosMedicion()))
+        XCTAssertNil(CalculadoraMedicion.pasilloSugerido(estimada))
+    }
+
+    func testMarcasAntiguasSinParpadoSeLeen() throws {
+        var m = fotoLejos().marcas
+        m.parpadoDerechoY = 540
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(m)) as! [String: Any]
+        XCTAssertNotNil(json["parpadoDerechoY"])
+        json.removeValue(forKey: "parpadoDerechoY")
+        let leidas = try JSONDecoder().decode(MarcasImagen.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(leidas.parpadoDerechoY)
+
+        m.parpadoIzquierdoY = 545
+        m.intercambiarOjos()
+        XCTAssertEqual(m.parpadoDerechoY, 545)
+        XCTAssertEqual(m.parpadoIzquierdoY, 540)
+    }
+
     func testTiposDeSesion() {
         XCTAssertEqual(TipoSesion.progresivo.fotos, [.lejos, .cerca])
         XCTAssertEqual(TipoSesion.cerca.fotos, [.cerca])

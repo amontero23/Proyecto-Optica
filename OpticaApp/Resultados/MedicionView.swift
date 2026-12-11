@@ -2,7 +2,8 @@ import SwiftData
 import SwiftUI
 import MedicionCore
 
-/// Pantalla principal de una medición: foto con marcas (lejos o cerca), paneles de resultados y opciones.
+/// Pantalla principal de una medición: la foto con las guías y medidas ocupa el espacio libre y debajo van los
+/// paneles de resultados, todo sin desplazarse. Las opciones y el diagnóstico están en una hoja aparte.
 struct MedicionView: View {
     @Bindable var sesion: SesionMedicion
     @Environment(\.dismiss) private var cerrar
@@ -11,28 +12,23 @@ struct MedicionView: View {
 
     @State private var foto: TipoFoto
     @State private var pidiendoDatos = false
+    @State private var mostrandoOpciones = false
     @State private var error: String?
     /// Foto que se está repitiendo (abre la captura solo para ella).
     @State private var repitiendo: TipoFoto?
-    /// Foto ya repetida: al cerrarse la captura se abre el asistente de ajuste para ella.
-    @State private var repetida: TipoFoto?
     @State private var ajuste: SolicitudAjuste?
 
     init(sesion: SesionMedicion) {
         _sesion = Bindable(sesion)
         _foto = State(initialValue: sesion.registro.fotosDisponibles.first ?? .lejos)
-        // Medición recién capturada: se empieza por ajustar las marcas, como en la app actual.
-        _ajuste = State(initialValue: sesion.ajustePendiente ? SolicitudAjuste(fotos: sesion.registro.fotosDisponibles) : nil)
     }
 
     var body: some View {
-        // El asistente sustituye al contenido en vez de presentarse encima: esta pantalla ya es una presentación
-        // a pantalla completa y encadenar otra al abrirla no siempre funciona.
+        // El asistente de marcas solo se abre a petición («Ajustar marcas»). Sustituye al contenido en vez de
+        // presentarse encima: esta pantalla ya es una presentación a pantalla completa y encadenar otra no siempre
+        // funciona.
         if let solicitud = ajuste {
-            AjusteMarcasView(sesion: sesion, solicitud: solicitud) {
-                sesion.ajustePendiente = false
-                ajuste = nil
-            }
+            AjusteMarcasView(sesion: sesion, solicitud: solicitud) { ajuste = nil }
         } else {
             contenido
         }
@@ -40,67 +36,85 @@ struct MedicionView: View {
 
     private var contenido: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    CabeceraResultados(marca: marca, registro: sesion.registro)
-
-                    if sesion.registro.fotosDisponibles.count > 1 {
-                        Picker("Foto", selection: $foto) {
-                            ForEach(sesion.registro.fotosDisponibles, id: \.self) { Text($0.nombre).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: 320)
+            VStack(spacing: 10) {
+                FotoMedicionView(sesion: sesion, foto: foto)
+                    .overlay(alignment: .topLeading) { selectorFoto.padding(10) }
+                    .overlay(alignment: .topTrailing) {
+                        Etiqueta(texto: "Lente \(sesion.registro.parametros.tipoLente.nombre.lowercased())")
+                            .padding(10)
                     }
+                    .overlay(alignment: .bottomLeading) { avisos.frame(maxWidth: 360, alignment: .leading).padding(10) }
+                    .overlay(alignment: .bottom) { selectorPasillo.padding(10) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    FotoMedicionView(sesion: sesion, foto: foto)
-                        .frame(maxHeight: 360)
-
-                    let captura = sesion.registro.captura(foto)
-                    ForEach([captura?.avisoSinMontura, captura?.avisoInclinacionLateral].compactMap { $0 }, id: \.self) {
-                        Label($0, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    }
-
-                    if let resultado = sesion.resultado {
-                        PanelesResultadosView(sesion: sesion, resultado: resultado)
-                    }
-
-                    OpcionesMedicionView(sesion: sesion, foto: foto)
+                if let resultado = sesion.resultado {
+                    PanelesResultadosView(sesion: sesion, resultado: resultado)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding()
             }
+            .padding(12)
             .background(Color(.systemGroupedBackground))
-            .navigationTitle(titulo)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { cerrar() }
                 }
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 10) {
+                        LogoMarca(marca: marca, altura: 26)
+                        Text(titulo).font(.headline).lineLimit(1)
+                    }
+                }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Ajustar marcas") { ajuste = SolicitudAjuste(fotos: sesion.registro.fotosDisponibles) }
-                    Button("Intercambiar D/I") { sesion.intercambiarOjos(en: foto) }
+                    Button("Opciones") { mostrandoOpciones = true }
+                    Button("Ajustar marcas") { ajuste = SolicitudAjuste(fotos: [foto]) }
                     Button {
                         repitiendo = foto
                     } label: {
-                        Label("Repetir foto de \(foto.nombre.lowercased())", systemImage: "camera.rotate")
+                        Label("Repetir foto", systemImage: "camera.rotate")
                             .labelStyle(.titleAndIcon)
                     }
                     Button("Guardar") { pidiendoDatos = true }
-                    .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent)
                 }
             }
-            .fullScreenCover(item: $repitiendo, onDismiss: {
-                // Al terminar de cerrarse la captura se ajustan las marcas de la foto nueva.
-                if let f = repetida { ajuste = SolicitudAjuste(fotos: [f]) }
-                repetida = nil
-            }) { tipo in
+            .fullScreenCover(item: $repitiendo) { tipo in
                 CapturaView(tipoSesion: sesion.registro.tipoSesion, soloFoto: tipo) { fotos in
                     if let nueva = fotos?[tipo] {
                         sesion.repetirFoto(tipo, con: nueva)
-                        repetida = tipo
+                        foto = tipo
                     }
                     repitiendo = nil
                 }
+            }
+            .sheet(isPresented: $mostrandoOpciones) {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Button("Intercambiar D/I en la foto de \(foto.nombre.lowercased())") {
+                                sesion.intercambiarOjos(en: foto)
+                            }
+                            .buttonStyle(.bordered)
+                            OpcionesMedicionView(sesion: sesion, foto: foto)
+                            Text("A patilla: ancho de aro impreso en la patilla. Si se indica, la escala sale de los "
+                                 + "recuadros de los aros en vez del sensor. En los parámetros, un campo vacío usa "
+                                 + "el valor medido.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding()
+                    }
+                    .background(Color(.systemGroupedBackground))
+                    .navigationTitle("Opciones")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Listo") { mostrandoOpciones = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .tint(marca.color)
             }
             .sheet(isPresented: $pidiendoDatos) {
                 DatosClienteView(registro: sesion.registro) { nombre, identificacion, notas in
@@ -114,6 +128,65 @@ struct MedicionView: View {
             }
         }
         .tint(marca.color)
+    }
+
+    /// Lejos / Cerca sobre la foto, o solo el nombre si hay una.
+    @ViewBuilder
+    private var selectorFoto: some View {
+        if sesion.registro.fotosDisponibles.count > 1 {
+            Picker("Foto", selection: $foto) {
+                ForEach(sesion.registro.fotosDisponibles, id: \.self) { Text("Visión de \($0.nombre.lowercased())").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 320)
+            .padding(4)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        } else {
+            Etiqueta(texto: "Visión de \(foto.nombre.lowercased())")
+        }
+    }
+
+    /// Longitud de pasillo del progresivo, sobre la foto de lejos (donde se dibuja la zona de cerca). Se marca la
+    /// sugerida: la que lleva el círculo amarillo al punto de cerca medido.
+    @ViewBuilder
+    private var selectorPasillo: some View {
+        if foto == .lejos, sesion.registro.parametros.tipoLente == .progresivo, let resultado = sesion.resultado,
+           resultado.inset != nil {
+            let sugerido = CalculadoraMedicion.pasilloSugerido(resultado)
+            Menu {
+                Picker("Longitud del pasillo", selection: $sesion.registro.parametros.corredorMM) {
+                    ForEach(ConstantesOpticas.longitudesPasilloMM, id: \.self) { mm in
+                        Text(mm == sugerido ? "\(Int(mm)) mm (sugerido)" : "\(Int(mm)) mm").tag(mm)
+                    }
+                }
+            } label: {
+                Text("Pasillo \(Int(sesion.registro.parametros.corredorMM.rounded())) mm")
+                    .font(.title3.bold())
+                    .foregroundStyle(.yellow)
+                    .shadow(color: .black.opacity(0.8), radius: 2)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("Longitud del pasillo")
+        }
+    }
+
+    @ViewBuilder
+    private var avisos: some View {
+        let captura = sesion.registro.captura(foto)
+        let textos = [captura?.avisoSinMontura, captura?.avisoInclinacionLateral].compactMap { $0 }
+        if !textos.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(textos, id: \.self) {
+                    Label($0, systemImage: "exclamationmark.triangle.fill")
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.orange)
+            .padding(8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        }
     }
 
     private var titulo: String {
@@ -134,36 +207,16 @@ struct MedicionView: View {
     }
 }
 
-/// Franja superior de los resultados con el logo de la marca, el cliente y el tipo de sesión.
-private struct CabeceraResultados: View {
-    let marca: Marca
-    let registro: RegistroMedicion
+/// Rótulo sobre la foto (como los de la app actual).
+private struct Etiqueta: View {
+    let texto: String
 
     var body: some View {
-        HStack(spacing: 16) {
-            LogoMarca(marca: marca, altura: 40)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(registro.cliente.isEmpty ? "Cliente sin nombre" : registro.cliente)
-                    .font(.headline)
-                if let identificacion = registro.identificacion {
-                    Text(identificacion)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Text(registro.tipoSesion.nombre)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16)
-                .fill(marca.color)
-                .frame(width: 6)
-        }
+        Text(texto)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

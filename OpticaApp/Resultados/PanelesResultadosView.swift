@@ -9,7 +9,7 @@ struct PanelesResultadosView: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 12) { paneles }
+            HStack(alignment: .top, spacing: 10) { paneles }
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)],
                       spacing: 12) { paneles }
         }
@@ -45,7 +45,7 @@ struct PanelesResultadosView: View {
         }
 
         Panel("Visión de cerca", subtitulo: r.dnpCerca == nil ? nil : (r.cercaMedida ? "Medida" : "Estimada")) {
-            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 GridRow { Text(""); Encabezado("DNP"); Encabezado("Inset"); Encabezado("Altura") }
                 ForEach(Ojo.allCases, id: \.self) { ojo in
                     GridRow {
@@ -53,53 +53,52 @@ struct PanelesResultadosView: View {
                         Celda(r.dnpCerca?[ojo]); Celda(r.inset?[ojo]); Celda(r.alturaCerca?[ojo])
                     }
                 }
+                // Lectura (medida o, si se estimó, editable) y corredor en la misma fila.
                 GridRow {
-                    Text("Dist. lectura (cm)").gridCellColumns(2)
+                    Encabezado("Lect. cm")
                     if r.cercaMedida {
                         Celda(r.distanciaLecturaCM)
                     } else {
                         CampoNumero(valor: $sesion.registro.parametros.distanciaLecturaCM)
                     }
-                    Text("")
-                }
-                if !r.cercaMedida {
-                    GridRow {
-                        Text("Corredor").gridCellColumns(2)
-                        CampoNumero(valor: $sesion.registro.parametros.corredorMM)
+                    if r.cercaMedida {
                         Text("")
+                        Text("")
+                    } else {
+                        Encabezado("Corredor")
+                        CampoNumero(valor: $sesion.registro.parametros.corredorMM)
                     }
                 }
             }
         }
 
         Panel("Montura") {
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
-                GridRow { Text("A"); Celda(r.montura.a) }
-                GridRow { Text("B"); Celda(r.montura.b) }
-                GridRow { Text("P"); Celda(r.montura.puente) }
-                GridRow { Text("ED"); Celda(r.montura.ed) }
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 6) {
                 GridRow {
-                    Text("Tipo")
+                    Text("A"); Celda(r.montura.a)
+                    Encabezado("Tipo")
                     Picker("Tipo", selection: $sesion.registro.parametros.tipoMontura) {
                         ForEach(TipoMontura.allCases, id: \.self) { Text($0.nombre).tag($0) }
                     }
                     .labelsHidden()
                 }
-                GridRow { Text("Bisel"); CampoNumero(valor: $sesion.registro.parametros.biselMM) }
                 GridRow {
-                    Text("A patilla")
+                    Text("B"); Celda(r.montura.b)
+                    Encabezado("Bisel"); CampoNumero(valor: $sesion.registro.parametros.biselMM)
+                }
+                GridRow {
+                    Text("P"); Celda(r.montura.puente)
+                    Encabezado("A patilla")
                     CampoOpcional(valor: $sesion.registro.parametros.anchoAroConocidoMM, medido: nil, unidad: "mm")
                 }
+                GridRow { Text("ED"); Celda(r.montura.ed) }
             }
-            Text("Con el A de la patilla, la escala sale de los recuadros de los aros en vez del sensor.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
 
         Panel("Parámetros") {
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 6) {
                 GridRow {
-                    Text("Ángulo pantoscópico")
+                    Text("Pantoscópico")
                     CampoOpcional(valor: $sesion.registro.parametros.anguloPantoscopicoManualGrados,
                                   medido: sesion.registro.lejos.flatMap {
                                       CalculadoraMedicion.anguloPantoscopicoMedido(sensor: $0.datosSensor)
@@ -107,7 +106,7 @@ struct PanelesResultadosView: View {
                                   unidad: "°")
                 }
                 GridRow {
-                    Text("Distancia de vértice")
+                    Text("Vértice")
                     CampoOpcional(valor: $sesion.registro.parametros.distanciaVerticeManualMM,
                                   medido: sensorERC.map {
                                       CalculadoraMedicion.distanciaVertice(sensor: $0, parametros: ParametrosMedicion())
@@ -121,9 +120,6 @@ struct PanelesResultadosView: View {
                                   unidad: "°")
                 }
             }
-            Text("Deja un campo vacío para usar el valor medido.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 }
@@ -142,7 +138,7 @@ private struct Panel<Contenido: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             VStack(spacing: 2) {
                 Text(titulo).font(.headline)
                 if let subtitulo {
@@ -151,7 +147,7 @@ private struct Panel<Contenido: View>: View {
             }
             contenido
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
     }
@@ -170,8 +166,8 @@ private struct Celda: View {
     var body: some View {
         Text(valor.map { String(format: "%.1f", $0) } ?? "—")
             .monospacedDigit()
-            .frame(minWidth: 56)
-            .padding(.vertical, 6)
+            .frame(minWidth: 50)
+            .padding(.vertical, 4)
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
     }
 }
@@ -183,8 +179,8 @@ private struct CampoNumero: View {
         TextField("", value: $valor, format: .number.precision(.fractionLength(0...1)))
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.center)
-            .frame(width: 64)
-            .padding(.vertical, 6)
+            .frame(width: 54)
+            .padding(.vertical, 4)
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
     }
 }
@@ -202,8 +198,8 @@ private struct CampoOpcional: View {
         }
         .keyboardType(.decimalPad)
         .multilineTextAlignment(.center)
-        .frame(width: 72)
-        .padding(.vertical, 6)
+        .frame(width: 64)
+        .padding(.vertical, 4)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
     }
 }
