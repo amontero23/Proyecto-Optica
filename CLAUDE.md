@@ -23,8 +23,8 @@ esperar al resultado de Xcode Cloud.
 `CURRENT_PROJECT_VERSION` a `CI_BUILD_NUMBER`. Después archiva la app y la envía a TestFlight (Internal Testing).
 El 08-12-2026 se probó por primera vez en el iPad real y funcionó. No hay dispositivos registrados en el portal,
 así que no hay distribución ad hoc. Para depurar en el iPad con Xcode (por cable) hay que iniciar sesión en Xcode
-con la cuenta de Apple Developer, activar el modo de desarrollador en el iPad y elegir el equipo de firma
-(`DEVELOPMENT_TEAM` en `project.yml`, todavía comentado).
+con la cuenta de Apple Developer y activar el modo de desarrollador en el iPad. El equipo de firma ya está en
+`project.yml` (`DEVELOPMENT_TEAM`).
 
 ## Comandos
 

@@ -42,6 +42,6 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # icono común del grupo (GLD) para todas las marcas
         CODE_SIGN_STYLE: Automatic
-        # Team ID de 10 caracteres (developer.apple.com → Membership details). Descomentar y rellenar:
-        # DEVELOPMENT_TEAM: AB12CD34EF
+        # Team ID (developer.apple.com → Membership details).
+        DEVELOPMENT_TEAM: R586S3HAL3
 # Las pruebas del núcleo se ejecutan con `swift test` dentro de MedicionCore/.
