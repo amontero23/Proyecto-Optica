@@ -14,25 +14,32 @@ funcional. No hay que copiar su marca ni sus textos.
 
 El equipo de destino es el iPad Pro 11" de 4.ª gen. (iPad14,3, chip M2), con cámara frontal TrueDepth y cámara
 trasera con LiDAR.
-**El código se edita en Windows**, donde la app no se puede compilar: solo `MedicionCore` (Foundation puro) se
-puede probar fuera de Xcode.
+**El código se edita en una Mac propia** (Apple Silicon, con Xcode) desde el 16-12-2026; antes se editaba en Windows.
+Antes de hacer push hay que pasar las pruebas de `MedicionCore` y comprobar en local que la app compila, en vez de
+esperar al resultado de Xcode Cloud.
 
 **Compilación y distribución con Xcode Cloud** (desde el 07-12-2026): cada push a `main` lanza el workflow
 «Default». Ese workflow ejecuta `ci_scripts/ci_post_clone.sh`, que instala XcodeGen, genera el `.xcodeproj` y fija
 `CURRENT_PROJECT_VERSION` a `CI_BUILD_NUMBER`. Después archiva la app y la envía a TestFlight (Internal Testing).
 El 08-12-2026 se probó por primera vez en el iPad real y funcionó. No hay dispositivos registrados en el portal,
-así que no hay distribución ad hoc. Para depurar con Xcode sigue disponible una Mac remota de MacinCloud, pero
-el iPad no se puede conectar a ella por cable.
+así que no hay distribución ad hoc. Para depurar en el iPad con Xcode (por cable) hay que iniciar sesión en Xcode
+con la cuenta de Apple Developer, activar el modo de desarrollador en el iPad y elegir el equipo de firma
+(`DEVELOPMENT_TEAM` en `project.yml`, todavía comentado).
 
 ## Comandos
 
 ```bash
-# Pruebas del núcleo de cálculo (macOS, o Windows/Linux con el toolchain de swift.org)
+# Pruebas del núcleo de cálculo
 cd MedicionCore && swift test
 swift test --filter CalculadoraMedicionTests/testProgresivoConFotoDeCercaReproduceLaCaptura   # una sola prueba
 
-# En la Mac: generar el proyecto de Xcode (no se versiona) y abrirlo
+# Generar el proyecto de Xcode (no se versiona) y abrirlo. Requiere XcodeGen: brew install xcodegen
+# Repetirlo al añadir, mover o borrar archivos, o al cambiar project.yml
 xcodegen generate && open OpticaMedicion.xcodeproj
+
+# Comprobar que la app compila, sin firmarla (requiere la plataforma iOS: xcodebuild -downloadPlatform iOS)
+xcodebuild -project OpticaMedicion.xcodeproj -scheme OpticaApp -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO build
 ```
 
 Para llevar un cambio al iPad: commit y push a `main`; Xcode Cloud compila y el build aparece en TestFlight a los

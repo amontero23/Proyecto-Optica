@@ -140,7 +140,7 @@ final class CalculadoraMedicionTests: XCTestCase {
     func testPercentil() {
         XCTAssertNil(Geometria.percentil([], 0.5))
         XCTAssertEqual(Geometria.percentil([5, 1, 3], 0.5), 3)
-        XCTAssertEqual(Geometria.percentil([10, 20, 30, 40, 50], 0.2), 18, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(Geometria.percentil([10, 20, 30, 40, 50], 0.2)), 18, accuracy: 1e-12)
         XCTAssertEqual(Geometria.percentil([10, 20], 1), 20)
     }
 
