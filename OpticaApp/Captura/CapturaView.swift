@@ -23,6 +23,8 @@ struct CapturaView: View {
     /// Segundos que faltan para disparar (3, 2, 1), o nil si no hay cuenta atrás.
     @State private var cuentaAtras: Int?
     @State private var tareaCuenta: Task<Void, Never>?
+    /// Brillo de la pantalla antes del flash de pantalla, para restaurarlo; nil si el flash no está encendido.
+    @State private var brilloPrevio: CGFloat?
     /// Pantalla en blanco y brillo al máximo mientras se dispara, para iluminar la cara.
     @State private var destello = false
     @AppStorage("flashPantalla") private var flashPantalla = false
@@ -31,6 +33,9 @@ struct CapturaView: View {
     @AppStorage(CapturaController.claveCamaraLejos) private var camaraLejos: CamaraCaptura = .trasera
 
     static let segundosCuentaAtras = 3
+    /// Número de la cuenta atrás en el que se enciende el flash: queda encendido hasta el disparo, así la cámara
+    /// tiene tiempo de ajustar la exposición sin alargar la cuenta.
+    static let cuentaEncendidoFlash = 2
 
     private var pasos: [TipoFoto] { soloFoto.map { [$0] } ?? tipoSesion.fotos }
     private var fotoActual: TipoFoto { pasos[paso] }
@@ -61,6 +66,12 @@ struct CapturaView: View {
                 VistaAR(sesion: controlador.sesionAR) { controlador.vista = $0 }
                     .ignoresSafeArea()
 
+                // Flash de pantalla: tapa la vista previa, pero no el punto de fijación, la cuenta atrás ni los
+                // botones (para poder cancelar).
+                if destello {
+                    Color.white.ignoresSafeArea()
+                }
+
                 if orientacionCorrecta {
                     GuiaEncuadre(rect: guia, alineado: alineado)
                 }
@@ -88,18 +99,15 @@ struct CapturaView: View {
                 }
                 .padding()
 
-                // Un botón al alcance de cada pulgar, en la parte baja de los lados: a media altura el dedo
-                // puede tapar la cámara, que en horizontal queda en el centro de un lateral.
-                VStack {
+                // Un botón al alcance de cada pulgar, a media altura de los lados: el iPad pesa y se sujeta con
+                // más estabilidad por el centro (pruebas del 18-12-2026). En horizontal la cámara frontal queda
+                // en el centro de un lateral: hay que cuidar de no taparla con el dedo.
+                HStack {
+                    botonCaptura(listo: listo, habilitado: habilitado)
                     Spacer()
-                    HStack {
-                        botonCaptura(listo: listo, habilitado: habilitado)
-                        Spacer()
-                        botonCaptura(listo: listo, habilitado: habilitado)
-                    }
-                    .padding(.horizontal, 12)
+                    botonCaptura(listo: listo, habilitado: habilitado)
                 }
-                .padding(.bottom, geo.size.height * 0.08)
+                .padding(.horizontal, 12)
 
                 // El cliente mira el punto junto a la cámara; la cuenta atrás aparece debajo para que la vea sin
                 // apartar la mirada. Se dibuja después de lo demás para que nada lo tape.
@@ -124,10 +132,6 @@ struct CapturaView: View {
                     ProgressView("Procesando…")
                         .padding(24)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                }
-
-                if destello {
-                    Color.white.ignoresSafeArea()
                 }
             }
         }
@@ -299,43 +303,52 @@ struct CapturaView: View {
         controlador.camara == .trasera ? flashTrasera : flashPantalla
     }
 
-    /// Cuenta 3, 2, 1 y dispara. Con flash, antes de disparar lo enciende (pantalla en blanco al máximo brillo con
-    /// la frontal, linterna con la trasera) y espera medio segundo a que la cámara ajuste la exposición.
+    /// Cuenta 3, 2, 1 y dispara. Con flash, lo enciende al llegar a `cuentaEncendidoFlash` (pantalla en blanco al
+    /// máximo brillo con la frontal, linterna con la trasera) y lo apaga justo después de disparar.
     private func iniciarCuentaAtras() {
         guard tareaCuenta == nil else { return }
         tareaCuenta = Task { @MainActor in
             for n in stride(from: Self.segundosCuentaAtras, through: 1, by: -1) {
                 withAnimation { cuentaAtras = n }
+                if n == Self.cuentaEncendidoFlash { encenderFlash() }
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
             }
             cuentaAtras = nil
-            if flashTrasera && controlador.camara == .trasera {
-                controlador.linterna(true)
-                try? await Task.sleep(for: .milliseconds(600))
-                capturar()   // copia el frame en el acto; el procesado sigue en segundo plano
-                controlador.linterna(false)
-            } else if flashPantalla && controlador.camara == .frontal {
-                let brillo = Pantalla.brillo
-                destello = true
-                Pantalla.brillo = 1
-                try? await Task.sleep(for: .milliseconds(500))
-                capturar()   // copia el frame en el acto; el procesado sigue en segundo plano
-                destello = false
-                Pantalla.brillo = brillo
-            } else {
-                capturar()
-            }
+            capturar()   // copia el frame en el acto; el procesado sigue en segundo plano
+            apagarFlash()
             tareaCuenta = nil
         }
     }
 
-    /// Cancela la cuenta atrás (no el destello: dura medio segundo y siempre restaura el brillo).
+    /// Enciende el flash que corresponde a la cámara en uso, si está activado.
+    private func encenderFlash() {
+        if flashTrasera && controlador.camara == .trasera {
+            controlador.linterna(true)
+        } else if flashPantalla && controlador.camara == .frontal && brilloPrevio == nil {
+            brilloPrevio = Pantalla.brillo
+            destello = true
+            Pantalla.brillo = 1
+        }
+    }
+
+    /// Apaga la linterna y restaura la pantalla y su brillo.
+    private func apagarFlash() {
+        if controlador.camara == .trasera { controlador.linterna(false) }
+        destello = false
+        if let brillo = brilloPrevio {
+            Pantalla.brillo = brillo
+            brilloPrevio = nil
+        }
+    }
+
+    /// Cancela la cuenta atrás y apaga el flash si ya estaba encendido.
     private func cancelarCuenta() {
         guard cuentaAtras != nil else { return }
         tareaCuenta?.cancel()
         tareaCuenta = nil
         cuentaAtras = nil
+        apagarFlash()
     }
 
     private func capturar() {

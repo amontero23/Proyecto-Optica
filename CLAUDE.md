@@ -80,10 +80,11 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
 - El flujo es:
   1. `CapturaView` recorre los pasos de la sesión y exige la orientación correcta en cada uno. Muestra una guía
      de encuadre (recuadro con la línea de los ojos, verde cuando los ojos de ARKit proyectados caen sobre ella).
-     El botón de captura va a los dos lados, en la parte baja (a media altura el dedo tapa la cámara, que en
-     horizontal queda en el centro de un lateral). Al pulsarlo hay una cuenta atrás de 3 s, que se muestra bajo
-     el punto «Mire aquí» junto a la cámara (`LadoCamara`). Con el flash de pantalla activado, al disparar la
-     pantalla se pone en blanco con el brillo al máximo durante medio segundo (solo con la frontal).
+     El botón de captura va a los dos lados, a media altura: el iPad pesa y así se sujeta con más estabilidad
+     (pruebas del 18-12-2026; antes estuvo en la parte baja). Al pulsarlo hay una cuenta atrás de 3 s, que se
+     muestra bajo el punto «Mire aquí» junto a la cámara (`LadoCamara`). El flash se enciende al llegar al 2
+     (`CapturaView.cuentaEncendidoFlash`) y se apaga tras el disparo, al final del 1. Con la frontal es la pantalla
+     en blanco con el brillo al máximo; el punto, la cuenta y los botones quedan por encima.
   2. `CapturaController` usa ARKit y CoreMotion, valida la pose y la luz con límites distintos para lejos y
      cerca, y copia el frame en un `CapturaCruda`. Con la frontal usa `ARFaceTrackingConfiguration`. Con la trasera
      usa `ARWorldTrackingConfiguration` con `sceneDepth`/`smoothedSceneDepth` (LiDAR), a 4K si se puede; si la
@@ -92,7 +93,7 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      la sesión cambia de cámara entre la foto de lejos y la de cerca (`preparar(foto:preferenciaLejos:)`).
      Con la trasera no hay punto «Mire aquí»: el cliente mira el objetivo y la cuenta atrás sale grande en el
      centro, para el óptico. Su flash es la linterna LED (`CapturaController.linterna`, mediante
-     `configurableCaptureDeviceForPrimaryCamera`), que se enciende 0,6 s antes de disparar. Está activada por
+     `configurableCaptureDeviceForPrimaryCamera`), con el mismo momento de encendido. Está activada por
      defecto (`@AppStorage("flashTrasera")`).
   3. `ProcesadorCaptura` orienta la imagen y el mapa de profundidad, detecta las pupilas con Vision, las refina
      y genera las marcas iniciales. Busca el borde inferior de los aros
