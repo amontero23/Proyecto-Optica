@@ -252,7 +252,8 @@ final class CapturaController: NSObject, ARSessionDelegate {
         }
         avisos = ValidadorCaptura.validar(EstadoCaptura(
             distanciaMM: g.distanciaMM, yawGrados: g.yawGrados, pitchGrados: g.pitchGrados,
-            intensidadLuz: frame.lightEstimate.map { Double($0.ambientIntensity) }), foto: foto)
+            intensidadLuz: frame.lightEstimate.map { Double($0.ambientIntensity) },
+            rollGrados: Self.inclinacionLateral(ojosEnPantalla)), foto: foto)
     }
 
     /// Cámara trasera: detecta la cara con Vision sobre la imagen tal como se ve en pantalla (reducida), en una cola
@@ -287,9 +288,17 @@ final class CapturaController: NSObject, ARSessionDelegate {
                 let rango = ValidadorCaptura.rangoDistanciaMM(foto)
                 self.avisos = ValidadorCaptura.validar(EstadoCaptura(
                     distanciaMM: analisis.distanciaMM ?? (rango.lowerBound + rango.upperBound) / 2,
-                    yawGrados: analisis.yawGrados, pitchGrados: analisis.pitchGrados, intensidadLuz: luz), foto: foto)
+                    yawGrados: analisis.yawGrados, pitchGrados: analisis.pitchGrados, intensidadLuz: luz,
+                    rollGrados: Self.inclinacionLateral(analisis.ojos)), foto: foto)
             }
         }
+    }
+
+    /// Inclinación lateral de la cabeza según los ojos en pantalla, que se ven como en la foto. nil sin dos ojos.
+    private static func inclinacionLateral(_ ojos: [CGPoint]) -> Double? {
+        guard ojos.count == 2 else { return nil }
+        let p = ojos.map { Punto(x: Double($0.x), y: Double($0.y)) }
+        return ValidadorCaptura.inclinacionLateralGrados(p[0], p[1])
     }
 
     private func cara(en frame: ARFrame) -> ARFaceAnchor? {

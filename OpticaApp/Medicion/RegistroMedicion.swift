@@ -151,9 +151,8 @@ extension CapturaMedicion {
 
     /// Aviso si la línea entre pupilas no está horizontal (cabeza ladeada).
     var avisoInclinacionLateral: String? {
-        let d = marcas.pupilaDerecha, i = marcas.pupilaIzquierda
-        let grados = abs(Geometria.grados(atan2(i.y - d.y, abs(i.x - d.x))))
-        return grados > 3 ? "La cabeza está ladeada \(Int(grados.rounded()))°; las alturas pueden no ser fiables." : nil
+        let grados = abs(ValidadorCaptura.inclinacionLateralGrados(marcas.pupilaDerecha, marcas.pupilaIzquierda))
+        return grados > ValidadorCaptura.maxRollGrados ? "La cabeza está ladeada \(Int(grados.rounded()))°; las alturas pueden no ser fiables." : nil
     }
 
     static let mensajeSinMontura = "No se detectó la montura. Comprueba que el cliente la lleva puesta y ajusta los aros "

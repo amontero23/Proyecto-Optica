@@ -31,6 +31,13 @@ struct CapturaView: View {
     /// Linterna de la cámara trasera al disparar; activada por defecto.
     @AppStorage("flashTrasera") private var flashTrasera = true
     @AppStorage(CapturaController.claveCamaraLejos) private var camaraLejos: CamaraCaptura = .trasera
+    /// Indicaciones por voz al cliente (inclinación en todas las fotos; distancia y óvalo en la de cerca).
+    @AppStorage(VozAsistente.claveActiva) private var vozActiva = true
+    @State private var voz = VozAsistente()
+    @State private var guiaVoz = GuiaVoz()
+    /// Copias del estado de la guía, calculado dentro del GeometryReader, para el temporizador de la voz.
+    @State private var ojosEnGuia = false
+    @State private var orientacionValida = false
 
     static let segundosCuentaAtras = 3
     /// Número de la cuenta atrás en el que se enciende el flash: queda encendido hasta el disparo, así la cámara
@@ -46,13 +53,14 @@ struct CapturaView: View {
             // Cerca exige vertical (posición de lectura). Lejos admite las dos: lo que importa es que la cámara
             // quede a la altura de los ojos y el iPad sin inclinar.
             let orientacionCorrecta = fotoActual == .lejos || vertical
-            let guia = rectanguloGuia(en: geo.size, vertical: vertical)
+            let guia = zonaGuia(en: geo.size, vertical: vertical)
             // La vista AR ocupa toda la pantalla; la geometría excluye las zonas seguras.
             let origen = geo.frame(in: .global).origin
             let ojos = controlador.ojosEnPantalla.map { CGPoint(x: $0.x - origen.x, y: $0.y - origen.y) }
             let alineado = Self.ojosAlineados(ojos, en: guia)
+            // Con la cabeza inclinada o ladeada no se deja disparar (ni empezar la cuenta atrás).
             let habilitado = !procesando && !mostrandoTransicion && sinMontura == nil
-                && controlador.caraDetectada && orientacionCorrecta
+                && controlador.caraDetectada && orientacionCorrecta && !cabezaInclinada
             let listo = controlador.avisos.isEmpty && orientacionCorrecta && alineado
             let lado = LadoCamara.actual(vertical: vertical)
             // Con la trasera el cliente mira el objetivo, por detrás del iPad: no hay punto de fijación en pantalla
@@ -73,7 +81,7 @@ struct CapturaView: View {
                 }
 
                 if orientacionCorrecta {
-                    GuiaEncuadre(rect: guia, alineado: alineado)
+                    GuiaEncuadre(zona: guia, alineado: alineado)
                 }
 
                 VStack(spacing: 12) {
@@ -134,16 +142,33 @@ struct CapturaView: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
+            .onChange(of: alineado, initial: true) { ojosEnGuia = alineado }
+            .onChange(of: orientacionCorrecta, initial: true) { orientacionValida = orientacionCorrecta }
+        }
+        // Si la cabeza se inclina durante la cuenta atrás, se cancela.
+        .onChange(of: cabezaInclinada) { _, inclinada in
+            if inclinada { cancelarCuenta() }
+        }
+        .task {
+            while !Task.isCancelled {
+                guiarConVoz()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
         }
         .onAppear {
             controlador.preparar(foto: fotoActual, preferenciaLejos: camaraLejos)
         }
         .onDisappear {
             cancelarCuenta()
+            voz.callar()
             controlador.detener()
         }
         // En progresivos, la de lejos puede ir con la trasera y la de cerca va con la frontal: cambia la sesión.
-        .onChange(of: paso) { controlador.preparar(foto: fotoActual, preferenciaLejos: camaraLejos) }
+        .onChange(of: paso) {
+            voz.callar()
+            guiaVoz.reiniciar()
+            controlador.preparar(foto: fotoActual, preferenciaLejos: camaraLejos)
+        }
         .onChange(of: controlador.error?.localizedDescription) { _, nuevo in
             if let nuevo { error = nuevo }
         }
@@ -165,17 +190,45 @@ struct CapturaView: View {
 
     // MARK: Guía
 
-    /// Recuadro centrado donde deben quedar los ojos, con la línea de los ojos en su mitad.
-    private func rectanguloGuia(en tamano: CGSize, vertical: Bool) -> CGRect {
+    /// Zona donde debe quedar la cara. Lejos: recuadro centrado con la línea de los ojos en su mitad. Cerca: óvalo
+    /// para la cara, con la línea de los ojos algo por encima del centro.
+    private func zonaGuia(en tamano: CGSize, vertical: Bool) -> ZonaGuia {
+        if fotoActual == .cerca {
+            // Tamaño provisional: ajustarlo en el iPad para que la cara lo llene a la distancia de lectura.
+            let ancho = min(tamano.width, tamano.height) * 0.62
+            let alto = min(ancho * 1.35, tamano.height * 0.7)
+            let rect = CGRect(x: (tamano.width - ancho) / 2, y: (tamano.height - alto) / 2, width: ancho, height: alto)
+            return ZonaGuia(rect: rect, lineaOjosY: rect.minY + alto * 0.45, tolerancia: alto * 0.07, ovalo: true)
+        }
         let ancho = tamano.width * (vertical ? 0.8 : 0.62)
         let alto = vertical ? tamano.height * 0.22 : tamano.height * 0.4
-        return CGRect(x: (tamano.width - ancho) / 2, y: (tamano.height - alto) / 2, width: ancho, height: alto)
+        let rect = CGRect(x: (tamano.width - ancho) / 2, y: (tamano.height - alto) / 2, width: ancho, height: alto)
+        return ZonaGuia(rect: rect, lineaOjosY: rect.midY, tolerancia: alto * 0.15, ovalo: false)
     }
 
-    /// Los dos ojos dentro del recuadro y cerca de la línea central.
-    static func ojosAlineados(_ ojos: [CGPoint], en rect: CGRect) -> Bool {
-        let tolerancia = rect.height * 0.15
-        return ojos.count == 2 && ojos.allSatisfy { rect.contains($0) && abs($0.y - rect.midY) <= tolerancia }
+    /// Los dos ojos dentro de la zona y cerca de su línea.
+    static func ojosAlineados(_ ojos: [CGPoint], en zona: ZonaGuia) -> Bool {
+        ojos.count == 2 && ojos.allSatisfy {
+            zona.rect.contains($0) && abs($0.y - zona.lineaOjosY) <= zona.tolerancia
+        }
+    }
+
+    /// Cabeza inclinada hacia arriba/abajo o ladeada: bloquea la foto.
+    private var cabezaInclinada: Bool {
+        controlador.avisos.contains(where: \.bloqueaCaptura)
+    }
+
+    /// Se llama cuatro veces por segundo: dice la indicación que toque, si la voz está activada.
+    private func guiarConVoz() {
+        let activa = vozActiva && orientacionValida && !procesando && !mostrandoTransicion && sinMontura == nil
+        var indicacion = activa
+            ? GuiaVoz.indicacion(avisos: controlador.avisos, foto: fotoActual, desalineado: !ojosEnGuia)
+            : nil
+        // Durante la cuenta atrás solo se habla de lo que la cancela.
+        if cuentaAtras != nil && indicacion != .ladeada && indicacion != .inclinada { indicacion = nil }
+        if let decir = guiaVoz.actualizar(indicacion, en: ProcessInfo.processInfo.systemUptime) {
+            voz.decir(decir.frase)
+        }
     }
 
     // MARK: Partes
@@ -259,7 +312,10 @@ struct CapturaView: View {
         let textos = (orientacionCorrecta ? [] : ["Gira el iPad en vertical."])
             + controlador.avisos.map(\.mensaje)
             + (controlador.avisos.contains(.pocaLuz) && !flashActivo ? ["Puedes activar el flash."] : [])
-            + (orientacionCorrecta && desalineado ? ["Centra los ojos del cliente sobre la línea de la guía."] : [])
+            + (orientacionCorrecta && desalineado
+               ? [fotoActual == .cerca ? "Centra la cara del cliente en el óvalo, con los ojos sobre la línea."
+                                       : "Centra los ojos del cliente sobre la línea de la guía."]
+               : [])
         if !textos.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(textos, id: \.self) { texto in
@@ -391,18 +447,42 @@ struct CapturaView: View {
 }
 
 /// Recuadro con la línea de los ojos. Blanco mientras los ojos no están en su sitio; verde cuando sí.
+/// Zona de la guía de encuadre, en coordenadas de la vista.
+struct ZonaGuia {
+    var rect: CGRect
+    /// Altura a la que deben quedar los ojos.
+    var lineaOjosY: CGFloat
+    /// Distancia vertical máxima de los ojos a la línea.
+    var tolerancia: CGFloat
+    /// Óvalo para la cara (foto de cerca) en vez de recuadro.
+    var ovalo: Bool
+}
+
 private struct GuiaEncuadre: View {
-    let rect: CGRect
+    let zona: ZonaGuia
     let alineado: Bool
 
     var body: some View {
         let color: Color = alineado ? .green : .white
+        let rect = zona.rect
         ZStack {
-            Path { $0.addRoundedRect(in: rect, cornerSize: CGSize(width: 16, height: 16)) }
-                .stroke(color, lineWidth: 3)
             Path { p in
-                p.move(to: CGPoint(x: rect.minX, y: rect.midY))
-                p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+                if zona.ovalo {
+                    p.addEllipse(in: rect)
+                } else {
+                    p.addRoundedRect(in: rect, cornerSize: CGSize(width: 16, height: 16))
+                }
+            }
+            .stroke(color, lineWidth: 3)
+            Path { p in
+                var semiancho = rect.width / 2
+                if zona.ovalo {
+                    // La línea acaba en el borde del óvalo.
+                    let v = (zona.lineaOjosY - rect.midY) / (rect.height / 2)
+                    semiancho *= sqrt(max(0, 1 - v * v))
+                }
+                p.move(to: CGPoint(x: rect.midX - semiancho, y: zona.lineaOjosY))
+                p.addLine(to: CGPoint(x: rect.midX + semiancho, y: zona.lineaOjosY))
             }
             .stroke(color, style: StrokeStyle(lineWidth: 2, dash: [10, 8]))
         }

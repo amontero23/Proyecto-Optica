@@ -408,6 +408,59 @@ final class ValidadorCapturaTests: XCTestCase {
     }
 }
 
+final class InclinacionYGuiaVozTests: XCTestCase {
+    func testInclinacionLateralNoDependeDelOrden() {
+        let a = Punto(x: 100, y: 100), b = Punto(x: 200, y: 110)
+        XCTAssertEqual(ValidadorCaptura.inclinacionLateralGrados(a, b), 5.71, accuracy: 0.01)
+        XCTAssertEqual(ValidadorCaptura.inclinacionLateralGrados(b, a), 5.71, accuracy: 0.01)
+    }
+
+    func testCabezaLadeadaBloqueaYElGiroNo() {
+        let estado = EstadoCaptura(distanciaMM: 500, yawGrados: 8, pitchGrados: 0, intensidadLuz: 1000, rollGrados: -4)
+        let avisos = ValidadorCaptura.validar(estado)
+        XCTAssertEqual(avisos, [.cabezaGirada(8), .cabezaLadeada(-4)])
+        XCTAssertEqual(avisos.map(\.bloqueaCaptura), [false, true])
+        XCTAssertTrue(AvisoCaptura.cabezaInclinada(12).bloqueaCaptura)
+        XCTAssertEqual(ValidadorCaptura.validar(EstadoCaptura(distanciaMM: 500, yawGrados: 0, pitchGrados: 0,
+                                                               intensidadLuz: 1000, rollGrados: 2.5)), [])
+    }
+
+    func testIndicacionPorPrioridad() {
+        let ladeadaYCerca: [AvisoCaptura] = [.muyCerca(200), .cabezaLadeada(5)]
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: ladeadaYCerca, foto: .cerca, desalineado: true), .ladeada)
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [.muyLejos(600)], foto: .cerca, desalineado: true), .acerque)
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [.cabezaGirada(7)], foto: .cerca, desalineado: true), .centre)
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .cerca, desalineado: false), .correcto)
+        XCTAssertNil(GuiaVoz.indicacion(avisos: [.sinCara], foto: .cerca, desalineado: true))
+        // En la de lejos solo se guía la inclinación.
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [.muyLejos(800)], foto: .lejos, desalineado: true), .correcto)
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [.cabezaInclinada(15)], foto: .lejos, desalineado: false), .inclinada)
+    }
+
+    func testGuiaVozEsperaRepiteYConfirma() {
+        var guia = GuiaVoz(retardo: 0.8, intervaloRepeticion: 4)
+        XCTAssertNil(guia.actualizar(.correcto, en: 0))     // al empezar no felicita
+        XCTAssertNil(guia.actualizar(.correcto, en: 2))
+        XCTAssertNil(guia.actualizar(.ladeada, en: 3))      // aún no se ha mantenido
+        XCTAssertEqual(guia.actualizar(.ladeada, en: 3.9), .ladeada)
+        XCTAssertNil(guia.actualizar(.ladeada, en: 5))      // no repite antes de tiempo
+        XCTAssertEqual(guia.actualizar(.ladeada, en: 8), .ladeada)
+        XCTAssertNil(guia.actualizar(.correcto, en: 8.5))
+        XCTAssertEqual(guia.actualizar(.correcto, en: 9.4), .correcto)
+        XCTAssertNil(guia.actualizar(.correcto, en: 20))     // «correcto» una sola vez
+        XCTAssertNil(guia.actualizar(nil, en: 21))
+    }
+
+    func testUnParpadeoDeLaDeteccionNoSeDice() {
+        var guia = GuiaVoz(retardo: 0.8, intervaloRepeticion: 4)
+        XCTAssertNil(guia.actualizar(.aleje, en: 0))
+        XCTAssertNil(guia.actualizar(.correcto, en: 0.3))
+        XCTAssertNil(guia.actualizar(.aleje, en: 0.6))
+        XCTAssertNil(guia.actualizar(.aleje, en: 1.2))
+        XCTAssertEqual(guia.actualizar(.aleje, en: 1.5), .aleje)
+    }
+}
+
 final class AnalisisLuminanciaTests: XCTestCase {
     /// Imagen gris (150) con una pupila oscura centrada en (50, 40) y un reflejo brillante en (53, 37).
     func imagenOjo() -> ImagenGris {

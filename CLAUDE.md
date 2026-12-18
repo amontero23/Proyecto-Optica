@@ -85,6 +85,14 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      muestra bajo el punto «Mire aquí» junto a la cámara (`LadoCamara`). El flash se enciende al llegar al 2
      (`CapturaView.cuentaEncendidoFlash`) y se apaga tras el disparo, al final del 1. Con la frontal es la pantalla
      en blanco con el brillo al máximo; el punto, la cuenta y los botones quedan por encima.
+     **Asistente de captura** (desde el 18-12-2026): con la cabeza inclinada hacia arriba o abajo
+     (`cabezaInclinada`) o ladeada (`cabezaLadeada`, línea entre los ojos en pantalla a más de
+     `ValidadorCaptura.maxRollGrados`) el botón se desactiva y la cuenta atrás se cancela (`AvisoCaptura.bloqueaCaptura`);
+     el giro y la distancia solo avisan. En la foto de cerca la guía es un óvalo (`ZonaGuia`, tamaño provisional). La voz
+     (`VozAsistente`, es-MX, desactivable en Ajustes) habla al cliente de usted: en todas las fotos avisa de la
+     inclinación y en la de cerca, además, de la distancia y del encuadre en el óvalo. Qué decir y cuándo lo decide
+     `GuiaVoz` en `MedicionCore` (la indicación debe mantenerse 0,8 s, se repite cada 4 s y al corregirse dice «Muy
+     bien, no se mueva»).
   2. `CapturaController` usa ARKit y CoreMotion, valida la pose y la luz con límites distintos para lejos y
      cerca, y copia el frame en un `CapturaCruda`. Con la frontal usa `ARFaceTrackingConfiguration`. Con la trasera
      usa `ARWorldTrackingConfiguration` con `sceneDepth`/`smoothedSceneDepth` (LiDAR), a 4K si se puede; si la
