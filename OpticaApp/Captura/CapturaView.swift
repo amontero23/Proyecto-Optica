@@ -37,6 +37,7 @@ struct CapturaView: View {
     @State private var guiaVoz = GuiaVoz()
     /// Copias del estado de la guía, calculado dentro del GeometryReader, para el temporizador de la voz.
     @State private var ojosEnGuia = false
+    @State private var tamanoCaraEnOvalo: TamanoCaraOvalo?
     @State private var orientacionValida = false
 
     static let segundosCuentaAtras = 3
@@ -57,7 +58,9 @@ struct CapturaView: View {
             // La vista AR ocupa toda la pantalla; la geometría excluye las zonas seguras.
             let origen = geo.frame(in: .global).origin
             let ojos = controlador.ojosEnPantalla.map { CGPoint(x: $0.x - origen.x, y: $0.y - origen.y) }
-            let alineado = Self.ojosAlineados(ojos, en: guia)
+            // En el óvalo, además de los ojos sobre la línea, la cara tiene que llenarlo sin desbordarlo.
+            let tamanoCara = Self.tamanoCara(ojos, en: guia)
+            let alineado = Self.ojosAlineados(ojos, en: guia) && (tamanoCara ?? .correcta) == .correcta
             // Con la cabeza inclinada o ladeada no se deja disparar (ni empezar la cuenta atrás).
             let habilitado = !procesando && !mostrandoTransicion && sinMontura == nil
                 && controlador.caraDetectada && orientacionCorrecta && !cabezaInclinada
@@ -81,7 +84,8 @@ struct CapturaView: View {
                 }
 
                 if orientacionCorrecta {
-                    GuiaEncuadre(zona: guia, alineado: alineado)
+                    // El óvalo solo se pone verde cuando todo está bien, como el botón.
+                    GuiaEncuadre(zona: guia, alineado: guia.ovalo ? listo : alineado)
                 }
 
                 VStack(spacing: 12) {
@@ -102,7 +106,7 @@ struct CapturaView: View {
                     Spacer()
 
                     avisos(orientacionCorrecta: orientacionCorrecta,
-                           desalineado: controlador.caraDetectada && !alineado)
+                           desalineado: controlador.caraDetectada && !alineado, tamanoCara: tamanoCara)
                         .padding(.horizontal, 90)   // no tapa los botones laterales
                 }
                 .padding()
@@ -143,6 +147,7 @@ struct CapturaView: View {
                 }
             }
             .onChange(of: alineado, initial: true) { ojosEnGuia = alineado }
+            .onChange(of: tamanoCara, initial: true) { tamanoCaraEnOvalo = tamanoCara }
             .onChange(of: orientacionCorrecta, initial: true) { orientacionValida = orientacionCorrecta }
         }
         // Si la cabeza se inclina durante la cuenta atrás, se cancela.
@@ -213,6 +218,13 @@ struct CapturaView: View {
         }
     }
 
+    /// Tamaño de la cara en el óvalo según la separación de los ojos en pantalla; nil fuera del óvalo o sin ojos.
+    static func tamanoCara(_ ojos: [CGPoint], en zona: ZonaGuia) -> TamanoCaraOvalo? {
+        guard zona.ovalo, ojos.count == 2 else { return nil }
+        let separacion = hypot(ojos[1].x - ojos[0].x, ojos[1].y - ojos[0].y)
+        return TamanoCaraOvalo(separacionOjos: Double(separacion), anchoOvalo: Double(zona.rect.width))
+    }
+
     /// Cabeza inclinada hacia arriba/abajo o ladeada: bloquea la foto.
     private var cabezaInclinada: Bool {
         controlador.avisos.contains(where: \.bloqueaCaptura)
@@ -222,7 +234,8 @@ struct CapturaView: View {
     private func guiarConVoz() {
         let activa = vozActiva && orientacionValida && !procesando && !mostrandoTransicion && sinMontura == nil
         var indicacion = activa
-            ? GuiaVoz.indicacion(avisos: controlador.avisos, foto: fotoActual, desalineado: !ojosEnGuia)
+            ? GuiaVoz.indicacion(avisos: controlador.avisos, foto: fotoActual, desalineado: !ojosEnGuia,
+                                 tamanoCara: tamanoCaraEnOvalo)
             : nil
         // Durante la cuenta atrás solo se habla de lo que la cancela.
         if cuentaAtras != nil && indicacion != .ladeada && indicacion != .inclinada { indicacion = nil }
@@ -308,14 +321,11 @@ struct CapturaView: View {
     }
 
     @ViewBuilder
-    private func avisos(orientacionCorrecta: Bool, desalineado: Bool) -> some View {
+    private func avisos(orientacionCorrecta: Bool, desalineado: Bool, tamanoCara: TamanoCaraOvalo?) -> some View {
         let textos = (orientacionCorrecta ? [] : ["Gira el iPad en vertical."])
             + controlador.avisos.map(\.mensaje)
             + (controlador.avisos.contains(.pocaLuz) && !flashActivo ? ["Puedes activar el flash."] : [])
-            + (orientacionCorrecta && desalineado
-               ? [fotoActual == .cerca ? "Centra la cara del cliente en el óvalo, con los ojos sobre la línea."
-                                       : "Centra los ojos del cliente sobre la línea de la guía."]
-               : [])
+            + (orientacionCorrecta && desalineado ? [textoEncuadre(tamanoCara)] : [])
         if !textos.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(textos, id: \.self) { texto in
@@ -324,6 +334,15 @@ struct CapturaView: View {
             }
             .padding()
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func textoEncuadre(_ tamanoCara: TamanoCaraOvalo?) -> String {
+        switch tamanoCara {
+        case .grande: return "La cara no cabe en el óvalo: aleja un poco el iPad."
+        case .pequena: return "La cara es pequeña para el óvalo: acerca un poco el iPad."
+        case .correcta: return "Centra la cara del cliente en el óvalo, con los ojos sobre la línea."
+        case nil: return "Centra los ojos del cliente sobre la línea de la guía."
         }
     }
 

@@ -88,7 +88,9 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      **Asistente de captura** (desde el 18-12-2026): con la cabeza inclinada hacia arriba o abajo
      (`cabezaInclinada`) o ladeada (`cabezaLadeada`, línea entre los ojos en pantalla a más de
      `ValidadorCaptura.maxRollGrados`) el botón se desactiva y la cuenta atrás se cancela (`AvisoCaptura.bloqueaCaptura`);
-     el giro y la distancia solo avisan. En la foto de cerca la guía es un óvalo (`ZonaGuia`, tamaño provisional). La voz
+     el giro y la distancia solo avisan. En la foto de cerca la guía es un óvalo (`ZonaGuia`): la cara debe
+     llenarlo sin desbordarlo (`TamanoCaraOvalo`: separación de los ojos en pantalla / ancho del óvalo entre 0,40 y
+     0,55, medido en el vídeo de prueba del 18-12-2026) y solo se pone verde cuando todo está bien, como el botón. La voz
      (`VozAsistente`, es-MX, desactivable en Ajustes) habla al cliente de usted: en todas las fotos avisa de la
      inclinación y en la de cerca, además, de la distancia y del encuadre en el óvalo. Qué decir y cuándo lo decide
      `GuiaVoz` en `MedicionCore` (la indicación debe mantenerse 0,8 s, se repite cada 4 s y al corregirse dice «Muy

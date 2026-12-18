@@ -17,6 +17,27 @@ public enum IndicacionVoz: Equatable, Sendable {
     }
 }
 
+/// Tamaño de la cara respecto al óvalo de la foto de cerca, según la separación de los ojos en pantalla dividida
+/// por el ancho del óvalo. Con la cara justa dentro del óvalo sale ≈ 0,45–0,5 (vídeo de prueba del 18-12-2026);
+/// con la cara desbordándolo, ≈ 0,6. El rango de distancia en mm (25–50 cm) es demasiado amplio para un óvalo fijo.
+public enum TamanoCaraOvalo: Equatable, Sendable {
+    case pequena, correcta, grande
+
+    public static let proporcionValida = 0.40...0.55
+
+    public init?(separacionOjos: Double, anchoOvalo: Double) {
+        guard anchoOvalo > 0, separacionOjos > 0 else { return nil }
+        let proporcion = separacionOjos / anchoOvalo
+        if proporcion < Self.proporcionValida.lowerBound {
+            self = .pequena
+        } else if proporcion > Self.proporcionValida.upperBound {
+            self = .grande
+        } else {
+            self = .correcta
+        }
+    }
+}
+
 /// Decide qué decir y cuándo, a partir de los avisos de la captura.
 /// - En todas las fotos avisa de la cabeza inclinada o ladeada (bloquean la foto).
 /// - En la de cerca, además, guía la distancia y el encuadre en el óvalo.
@@ -37,7 +58,9 @@ public struct GuiaVoz: Sendable {
     }
 
     /// La indicación más importante para el estado actual, o nil si no hay nada que guiar (por ejemplo, sin cara).
-    public static func indicacion(avisos: [AvisoCaptura], foto: TipoFoto, desalineado: Bool) -> IndicacionVoz? {
+    /// `tamanoCara`: tamaño de la cara en el óvalo (foto de cerca); nil si no se conoce.
+    public static func indicacion(avisos: [AvisoCaptura], foto: TipoFoto, desalineado: Bool,
+                                  tamanoCara: TamanoCaraOvalo? = nil) -> IndicacionVoz? {
         if avisos.contains(.sinCara) { return nil }
         if avisos.contains(where: { if case .cabezaLadeada = $0 { return true } else { return false } }) {
             return .ladeada
@@ -48,6 +71,8 @@ public struct GuiaVoz: Sendable {
         guard foto == .cerca else { return .correcto }
         if avisos.contains(where: { if case .muyCerca = $0 { return true } else { return false } }) { return .aleje }
         if avisos.contains(where: { if case .muyLejos = $0 { return true } else { return false } }) { return .acerque }
+        if tamanoCara == .grande { return .aleje }
+        if tamanoCara == .pequena { return .acerque }
         if desalineado { return .centre }
         return .correcto
     }

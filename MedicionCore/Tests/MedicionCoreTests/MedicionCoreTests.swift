@@ -437,6 +437,20 @@ final class InclinacionYGuiaVozTests: XCTestCase {
         XCTAssertEqual(GuiaVoz.indicacion(avisos: [.cabezaInclinada(15)], foto: .lejos, desalineado: false), .inclinada)
     }
 
+    func testTamanoDeLaCaraEnElOvalo() {
+        // Proporciones medidas en el vídeo de prueba: 0,5 cabe; 0,62 desborda.
+        XCTAssertEqual(TamanoCaraOvalo(separacionOjos: 60, anchoOvalo: 120), .correcta)
+        XCTAssertEqual(TamanoCaraOvalo(separacionOjos: 90, anchoOvalo: 145), .grande)
+        XCTAssertEqual(TamanoCaraOvalo(separacionOjos: 40, anchoOvalo: 120), .pequena)
+        XCTAssertNil(TamanoCaraOvalo(separacionOjos: 50, anchoOvalo: 0))
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .cerca, desalineado: true, tamanoCara: .grande), .aleje)
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .cerca, desalineado: false, tamanoCara: .pequena), .acerque)
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [.cabezaLadeada(4)], foto: .cerca, desalineado: false,
+                                          tamanoCara: .grande), .ladeada)
+        // En la de lejos el tamaño no se usa.
+        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .lejos, desalineado: false, tamanoCara: .grande), .correcto)
+    }
+
     func testGuiaVozEsperaRepiteYConfirma() {
         var guia = GuiaVoz(retardo: 0.8, intervaloRepeticion: 4)
         XCTAssertNil(guia.actualizar(.correcto, en: 0))     // al empezar no felicita
