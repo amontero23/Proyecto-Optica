@@ -77,10 +77,11 @@ struct CapturaView: View {
                 VistaAR(sesion: controlador.sesionAR) { controlador.vista = $0 }
                     .ignoresSafeArea()
 
-                // Flash de pantalla: tapa la vista previa, pero no el punto de fijación, la cuenta atrás ni los
-                // botones (para poder cancelar).
+                // Flash de pantalla en anillo: blanco en todo menos la zona de la cara, que se sigue viendo para que
+                // el cliente no aparte la mirada (con la pantalla entera en blanco dejaba de verse). El punto de
+                // fijación, la cuenta atrás y los botones quedan por encima.
                 if destello {
-                    Color.white.ignoresSafeArea()
+                    DestelloAnillo(hueco: guia.rect, ovalo: guia.ovalo)
                 }
 
                 if orientacionCorrecta {
@@ -466,6 +467,26 @@ struct CapturaView: View {
 }
 
 /// Recuadro con la línea de los ojos. Blanco mientras los ojos no están en su sitio; verde cuando sí.
+/// Flash de pantalla con un hueco para la cara. Se dibuja más allá de los bordes de la vista para cubrir también
+/// las zonas seguras, sin cambiar de sistema de coordenadas (el hueco está en las de la guía).
+private struct DestelloAnillo: View {
+    let hueco: CGRect
+    let ovalo: Bool
+
+    var body: some View {
+        Path { p in
+            p.addRect(hueco.insetBy(dx: -3000, dy: -3000))
+            if ovalo {
+                p.addEllipse(in: hueco)
+            } else {
+                p.addRoundedRect(in: hueco, cornerSize: CGSize(width: 16, height: 16))
+            }
+        }
+        .fill(.white, style: FillStyle(eoFill: true))
+        .allowsHitTesting(false)
+    }
+}
+
 /// Zona de la guía de encuadre, en coordenadas de la vista.
 struct ZonaGuia {
     var rect: CGRect

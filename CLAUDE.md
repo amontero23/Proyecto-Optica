@@ -84,7 +84,8 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      (pruebas del 18-12-2026; antes estuvo en la parte baja). Al pulsarlo hay una cuenta atrás de 3 s, que se
      muestra bajo el punto «Mire aquí» junto a la cámara (`LadoCamara`). El flash se enciende al llegar al 2
      (`CapturaView.cuentaEncendidoFlash`) y se apaga tras el disparo, al final del 1. Con la frontal es la pantalla
-     en blanco con el brillo al máximo; el punto, la cuenta y los botones quedan por encima.
+     en blanco con el brillo al máximo, en anillo (`DestelloAnillo`): la zona de la guía queda libre para que el
+     cliente se siga viendo y no aparte la mirada; el punto, la cuenta y los botones quedan por encima.
      **Asistente de captura** (desde el 18-12-2026): con la cabeza inclinada hacia arriba o abajo
      (`cabezaInclinada`) o ladeada (`cabezaLadeada`, línea entre los ojos en pantalla a más de
      `ValidadorCaptura.maxRollGrados`) el botón se desactiva y la cuenta atrás se cancela (`AvisoCaptura.bloqueaCaptura`);
