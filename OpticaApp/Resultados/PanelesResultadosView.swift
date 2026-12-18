@@ -9,7 +9,7 @@ struct PanelesResultadosView: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 10) { paneles }
+            FilaPaneles(espacio: 10) { paneles }
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)],
                       spacing: 12) { paneles }
         }
@@ -125,6 +125,42 @@ struct PanelesResultadosView: View {
 }
 
 // MARK: Componentes
+
+/// Fila de paneles: cada uno recibe su ancho ideal más una parte igual del espacio sobrante. Un `HStack` los
+/// repartía casi a partes iguales y recortaba el más ancho (Montura) en horizontal. Como su ancho ideal es la suma
+/// de los ideales, `ViewThatFits` pasa a las dos columnas cuando no caben.
+private struct FilaPaneles: Layout {
+    var espacio: CGFloat
+
+    private func anchos(_ subviews: Subviews, total: CGFloat?) -> [CGFloat] {
+        let ideales = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let suma = ideales.reduce(0, +)
+        guard let total, total.isFinite, suma > 0 else { return ideales }
+        let disponible = max(total - espacio * CGFloat(max(subviews.count - 1, 0)), 0)
+        if disponible >= suma {
+            let extra = (disponible - suma) / CGFloat(subviews.count)
+            return ideales.map { $0 + extra }
+        }
+        return ideales.map { $0 * disponible / suma }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = anchos(subviews, total: proposal.width)
+        let alto = zip(subviews, w)
+            .map { $0.sizeThatFits(ProposedViewSize(width: $1, height: proposal.height)).height }
+            .max() ?? 0
+        return CGSize(width: w.reduce(0, +) + espacio * CGFloat(max(subviews.count - 1, 0)), height: alto)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, ancho) in zip(subviews, anchos(subviews, total: bounds.width)) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: ancho, height: bounds.height))
+            x += ancho + espacio
+        }
+    }
+}
 
 private struct Panel<Contenido: View>: View {
     let titulo: String
