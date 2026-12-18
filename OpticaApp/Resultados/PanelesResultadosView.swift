@@ -77,10 +77,20 @@ struct PanelesResultadosView: View {
                 GridRow {
                     Text("A"); Celda(r.montura.a)
                     Encabezado("Tipo")
-                    Picker("Tipo", selection: $sesion.registro.parametros.tipoMontura) {
-                        ForEach(TipoMontura.allCases, id: \.self) { Text($0.nombre).tag($0) }
+                    // Menú con etiqueta propia: el Picker de menú informaba de un tamaño menor del que ocupaba y,
+                    // en horizontal, se partía en dos líneas y desbordaba el panel por abajo.
+                    Menu {
+                        Picker("Tipo", selection: $sesion.registro.parametros.tipoMontura) {
+                            ForEach(TipoMontura.allCases, id: \.self) { Text($0.nombre).tag($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(sesion.registro.parametros.tipoMontura.nombre)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                        }
+                        .lineLimit(1)
+                        .fixedSize()
                     }
-                    .labelsHidden()
                 }
                 GridRow {
                     Text("B"); Celda(r.montura.b)
@@ -181,7 +191,8 @@ private struct Panel<Contenido: View>: View {
                     Text(subtitulo).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            contenido
+            // Nunca por debajo de su ancho natural: así no se parten textos y el panel mide lo que ocupa.
+            contenido.fixedSize(horizontal: true, vertical: false)
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
