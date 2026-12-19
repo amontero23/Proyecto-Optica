@@ -408,10 +408,10 @@ private struct LienzoAjuste: View {
 
 /// Zona de la foto alrededor de un punto, ampliada, con una cruz en el centro.
 private struct Lupa: View {
-    /// Con 170 pt y ×3 el aumento apenas se notaba (prueba del 19-12-2026).
+    /// Con 170 pt el aumento apenas se notaba; con ×4 era demasiado (pruebas del 19-12-2026).
     static let diametro: CGFloat = 260
     /// Aumento respecto al lienzo del asistente.
-    static let aumento: CGFloat = 4
+    static let aumento: CGFloat = 3
 
     let imagen: UIImage
     let tamanoImagen: CGSize
