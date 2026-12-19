@@ -408,9 +408,10 @@ private struct LienzoAjuste: View {
 
 /// Zona de la foto alrededor de un punto, ampliada, con una cruz en el centro.
 private struct Lupa: View {
-    static let diametro: CGFloat = 170
+    /// Con 170 pt y ×3 el aumento apenas se notaba (prueba del 19-12-2026).
+    static let diametro: CGFloat = 260
     /// Aumento respecto al lienzo del asistente.
-    static let aumento: CGFloat = 3
+    static let aumento: CGFloat = 4
 
     let imagen: UIImage
     let tamanoImagen: CGSize
@@ -431,7 +432,7 @@ private struct Lupa: View {
                                 width: tamanoImagen.width * escala, height: tamanoImagen.height * escala))
             // Cruz abierta en el centro, para ver la pupila.
             var cruz = Path()
-            for (a, b) in [(mitad - 40, mitad - 8), (mitad + 8, mitad + 40)] {
+            for (a, b) in [(mitad - 60, mitad - 8), (mitad + 8, mitad + 60)] {
                 cruz.move(to: CGPoint(x: a, y: mitad)); cruz.addLine(to: CGPoint(x: b, y: mitad))
                 cruz.move(to: CGPoint(x: mitad, y: a)); cruz.addLine(to: CGPoint(x: mitad, y: b))
             }

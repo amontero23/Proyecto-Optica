@@ -134,7 +134,7 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      (retículas) y luego los recuadros boxing de los aros (asas en esquinas y bordes). El arrastre es relativo: la
      marca no salta bajo el dedo, y las pupilas se mueven a media velocidad. Cada arrastre se identifica por
      el punto donde empezó el dedo, porque un gesto cancelado no llama a `onEnded` y hacía saltar la marca. Mientras
-     se arrastra una pupila aparece una lupa (`Lupa`, ×3) arriba a la izquierda de la retícula, lejos del dedo. El asistente solo se abre a petición
+     se arrastra una pupila aparece una lupa (`Lupa`, 260 pt y ×4) arriba a la izquierda de la retícula, lejos del dedo. El asistente solo se abre a petición
      del usuario («Ajustar marcas», para la foto que se está viendo). Se muestra en lugar del contenido, no como
      otra presentación. «Repetir foto» abre `CapturaView`
      con `soloFoto` y sustituye esa foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al
