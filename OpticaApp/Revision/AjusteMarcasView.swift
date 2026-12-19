@@ -223,6 +223,11 @@ private enum Manejador: Hashable {
         }
     }
 
+    var esPupila: Bool {
+        if case .pupila = self { return true }
+        return false
+    }
+
     /// Relación entre el movimiento del dedo y el de la marca: las pupilas van a media velocidad para afinar.
     var factor: Double {
         if case .pupila = self { return 0.5 }
@@ -237,7 +242,10 @@ private struct LienzoAjuste: View {
     let paso: PasoAjuste
     /// Zona de la imagen que se muestra, fija durante el paso para que la foto no cambie de escala al arrastrar.
     @State private var encuadre: CGRect
-    @State private var arrastre: (manejador: Manejador, inicio: Punto)?
+    /// Arrastre en curso: la marca, su posición al empezar y dónde empezó el dedo. El punto del dedo identifica el
+    /// gesto: si un gesto se cancela (otro dedo en la pantalla), `onEnded` no llega, y sin él el siguiente arrastre
+    /// de esa marca partía de la posición antigua y la marca saltaba (vídeo del 19-12-2026).
+    @State private var arrastre: (manejador: Manejador, inicio: Punto, dedo: CGPoint)?
 
     init(sesion: SesionMedicion, paso: PasoAjuste) {
         self.sesion = sesion
@@ -262,6 +270,14 @@ private struct LienzoAjuste: View {
                                 .gesture(gesto(m, desde: p, mapa: mapa))
                         }
                     }
+                    // Lupa mientras se arrastra una pupila, para afinar su centro.
+                    if let a = arrastre, a.manejador.esPupila, let p = a.manejador.posicion(en: sesion, foto: paso.foto) {
+                        Lupa(imagen: imagen,
+                             tamanoImagen: CGSize(width: captura.anchoImagen, height: captura.altoImagen),
+                             centro: p, escala: mapa.escala * Lupa.aumento)
+                            .position(Self.posicionLupa(junto: mapa.aVista(p), en: geo.size))
+                            .allowsHitTesting(false)
+                    }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 .coordinateSpace(name: "ajuste")
@@ -278,11 +294,11 @@ private struct LienzoAjuste: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("ajuste"))
             .onChanged { valor in
                 let inicio: Punto
-                if let a = arrastre, a.manejador == m {
+                if let a = arrastre, a.manejador == m, a.dedo == valor.startLocation {
                     inicio = a.inicio
                 } else {
                     inicio = p
-                    arrastre = (m, p)
+                    arrastre = (m, p, valor.startLocation)
                 }
                 let escala = Double(mapa.escala) / m.factor
                 m.mover(en: sesion, foto: paso.foto,
@@ -290,6 +306,20 @@ private struct LienzoAjuste: View {
                                  y: inicio.y + Double(valor.translation.height) / escala))
             }
             .onEnded { _ in arrastre = nil }
+    }
+
+    /// Sitio de la lupa: arriba a la izquierda de la retícula (el dedo la agarra por abajo a la derecha); si no cabe,
+    /// arriba a la derecha, luego a la izquierda o a la derecha, y si nada cabe, lo más cerca posible.
+    static func posicionLupa(junto v: CGPoint, en tamano: CGSize) -> CGPoint {
+        let r = Lupa.diametro / 2, d = Lupa.diametro * 0.8
+        let candidatos = [CGPoint(x: v.x - d, y: v.y - d), CGPoint(x: v.x + d, y: v.y - d),
+                          CGPoint(x: v.x - d * 1.3, y: v.y), CGPoint(x: v.x + d * 1.3, y: v.y)]
+        let dentro = { (c: CGPoint) in
+            c.x - r >= 0 && c.y - r >= 0 && c.x + r <= tamano.width && c.y + r <= tamano.height
+        }
+        let elegido = candidatos.first(where: dentro) ?? candidatos[0]
+        return CGPoint(x: min(max(elegido.x, r), max(tamano.width - r, r)),
+                       y: min(max(elegido.y, r), max(tamano.height - r, r)))
     }
 
     @ViewBuilder
@@ -371,6 +401,49 @@ private struct LienzoAjuste: View {
             rect = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
         }
         return rect.intersection(CGRect(x: 0, y: 0, width: c.anchoImagen, height: c.altoImagen))
+    }
+}
+
+// MARK: - Lupa
+
+/// Zona de la foto alrededor de un punto, ampliada, con una cruz en el centro.
+private struct Lupa: View {
+    static let diametro: CGFloat = 170
+    /// Aumento respecto al lienzo del asistente.
+    static let aumento: CGFloat = 3
+
+    let imagen: UIImage
+    let tamanoImagen: CGSize
+    let centro: Punto
+    /// Puntos de pantalla por píxel de la imagen dentro de la lupa.
+    let escala: CGFloat
+
+    var body: some View {
+        Canvas { ctx, tamano in
+            let mitad = tamano.width / 2
+            let mapa = MapaVista(recorte: CGRect(x: CGFloat(centro.x) - mitad / escala,
+                                                 y: CGFloat(centro.y) - mitad / escala,
+                                                 width: tamano.width / escala, height: tamano.height / escala),
+                                 escala: escala)
+            let origen = mapa.aVista(Punto(x: 0, y: 0))
+            ctx.draw(Image(uiImage: imagen),
+                     in: CGRect(x: origen.x, y: origen.y,
+                                width: tamanoImagen.width * escala, height: tamanoImagen.height * escala))
+            // Cruz abierta en el centro, para ver la pupila.
+            var cruz = Path()
+            for (a, b) in [(mitad - 40, mitad - 8), (mitad + 8, mitad + 40)] {
+                cruz.move(to: CGPoint(x: a, y: mitad)); cruz.addLine(to: CGPoint(x: b, y: mitad))
+                cruz.move(to: CGPoint(x: mitad, y: a)); cruz.addLine(to: CGPoint(x: mitad, y: b))
+            }
+            ctx.stroke(cruz, with: .color(.black.opacity(0.6)), lineWidth: 3)
+            ctx.stroke(cruz, with: .color(.white), lineWidth: 1.5)
+            let anillo = Path(ellipseIn: CGRect(x: mitad - 5, y: mitad - 5, width: 10, height: 10))
+            ctx.stroke(anillo, with: .color(.yellow), lineWidth: 1.5)
+        }
+        .frame(width: Self.diametro, height: Self.diametro)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(.white, lineWidth: 3))
+        .shadow(color: .black.opacity(0.5), radius: 6)
     }
 }
 
