@@ -464,6 +464,29 @@ final class InclinacionYGuiaVozTests: XCTestCase {
     }
 }
 
+final class PupilometroTests: XCTestCase {
+    func testTotalesYVacia() {
+        var lectura = LecturaPupilometro()
+        XCTAssertTrue(lectura.vacia)
+        lectura.dnpLejos[.derecho] = 32
+        XCTAssertFalse(lectura.vacia)
+        XCTAssertNil(lectura.dnpLejos.total)   // falta el izquierdo
+        lectura.dnpLejos[.izquierdo] = 33.5
+        XCTAssertEqual(lectura.dnpLejos.total, 65.5)
+        XCTAssertEqual(LecturaPupilometro.diferencia(app: 32.3, pupilometro: 32) ?? 0, 0.3, accuracy: 1e-9)
+        XCTAssertNil(LecturaPupilometro.diferencia(app: nil, pupilometro: 32))
+    }
+
+    func testLosRegistrosAntiguosSinPupilometroSeLeen() throws {
+        struct Contenedor: Codable { var pupilometro: LecturaPupilometro? }
+        XCTAssertNil(try JSONDecoder().decode(Contenedor.self, from: Data("{}".utf8)).pupilometro)
+        var lectura = LecturaPupilometro()
+        lectura.alturaCerca = ParOjosOpcional(derecho: 19, izquierdo: nil)
+        let datos = try JSONEncoder().encode(Contenedor(pupilometro: lectura))
+        XCTAssertEqual(try JSONDecoder().decode(Contenedor.self, from: datos).pupilometro, lectura)
+    }
+}
+
 final class AnalisisLuminanciaTests: XCTestCase {
     /// Imagen gris (150) con una pupila oscura centrada en (50, 40) y un reflejo brillante en (53, 37).
     func imagenOjo() -> ImagenGris {

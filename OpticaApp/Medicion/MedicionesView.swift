@@ -198,7 +198,7 @@ struct MedicionesView: View {
     }
 }
 
-/// Fila de la lista: cliente, identificación, tipo de sesión, notas y hora.
+/// Fila de la lista: cliente, identificación, tipo de sesión, observaciones, fotos adjuntas y hora.
 private struct FilaMedicion: View {
     let medicion: MedicionGuardada
 
@@ -215,6 +215,11 @@ private struct FilaMedicion: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                }
+                if let n = medicion.adjuntos?.count, n > 0 {
+                    Label(n == 1 ? "1 foto adjunta" : "\(n) fotos adjuntas", systemImage: "paperclip")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer()

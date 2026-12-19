@@ -7,7 +7,8 @@ import MedicionCore
 final class MedicionGuardada {
     var fecha: Date
     var cliente: String
-    /// Copias de `RegistroMedicion.identificacion` y `notas`, para filtrar la lista sin decodificar el JSON.
+    /// Copias de `RegistroMedicion.identificacion` y `notas` (las observaciones), para filtrar la lista sin
+    /// decodificar el JSON.
     /// Con valor por defecto para que SwiftData migre solo los datos guardados antes de añadirlas.
     var identificacion: String = ""
     var notas: String = ""
@@ -16,6 +17,8 @@ final class MedicionGuardada {
     @Attribute(.externalStorage) var imagenLejosJPEG: Data?
     @Attribute(.externalStorage) var imagenCercaJPEG: Data?
     @Attribute(.externalStorage) var datos: Data
+    /// Fotos adjuntas; se borran con la medición. Opcional y con valor por defecto para que SwiftData migre solo.
+    @Relationship(deleteRule: .cascade, inverse: \AdjuntoMedicion.medicion) var adjuntos: [AdjuntoMedicion]? = []
 
     init(fecha: Date, cliente: String, tipoSesion: TipoSesion,
          imagenLejosJPEG: Data?, imagenCercaJPEG: Data?, datos: Data) {

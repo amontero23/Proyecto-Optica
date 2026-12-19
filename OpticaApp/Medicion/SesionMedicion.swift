@@ -31,6 +31,8 @@ struct FotoProcesada {
 final class SesionMedicion: Identifiable {
     private(set) var imagenes: [TipoFoto: UIImage]
     var registro: RegistroMedicion
+    /// Fotos adjuntas. Se sincronizan con `MedicionGuardada.adjuntos` al guardar.
+    var adjuntos: [AdjuntoSesion] = []
     @ObservationIgnored var guardada: MedicionGuardada?
     /// Fotos repetidas desde que se abrió la medición: al guardar hay que reescribir su JPEG.
     @ObservationIgnored private var fotosRepetidas: Set<TipoFoto> = []
@@ -50,6 +52,9 @@ final class SesionMedicion: Identifiable {
         }
         self.imagenes = imagenes
         self.guardada = guardada
+        adjuntos = (guardada.adjuntos ?? [])
+            .sorted { $0.fecha < $1.fecha }
+            .compactMap { AdjuntoSesion(jpeg: $0.jpeg, guardado: $0) }
     }
 
     // MARK: Resultados
@@ -157,7 +162,22 @@ final class SesionMedicion: Identifiable {
             contexto.insert(g)
             guardada = g
         }
+        if let g = guardada { sincronizarAdjuntos(con: g, en: contexto) }
         try contexto.save()
+    }
+
+    /// Borra los adjuntos quitados en la sesión y guarda los nuevos.
+    private func sincronizarAdjuntos(con g: MedicionGuardada, en contexto: ModelContext) {
+        let conservados = Set(adjuntos.compactMap { $0.guardado?.persistentModelID })
+        for adjunto in g.adjuntos ?? [] where !conservados.contains(adjunto.persistentModelID) {
+            contexto.delete(adjunto)
+        }
+        for i in adjuntos.indices where adjuntos[i].guardado == nil {
+            let nuevo = AdjuntoMedicion(jpeg: adjuntos[i].jpeg)
+            contexto.insert(nuevo)
+            nuevo.medicion = g
+            adjuntos[i].guardado = nuevo
+        }
     }
 }
 

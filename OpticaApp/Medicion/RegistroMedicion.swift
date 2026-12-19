@@ -9,8 +9,10 @@ struct RegistroMedicion: Codable {
     /// Documento de identidad del cliente. Opcional para que las mediciones guardadas antes sigan abriéndose
     /// (el `Decodable` sintetizado solo tolera la falta de una clave si la propiedad es opcional).
     var identificacion: String?
-    /// Notas libres del óptico (p. ej. medidas del pupilómetro o de la otra app, tipo de montura).
+    /// Observaciones libres del óptico (en la interfaz, «Observaciones»; antes «Notas»).
     var notas: String?
+    /// Lectura del pupilómetro, para compararla con la medición. nil si no se anotó (y en los registros antiguos).
+    var pupilometro: LecturaPupilometro?
     var tipoSesion: TipoSesion
     var parametros: ParametrosMedicion
     var lejos: CapturaMedicion?

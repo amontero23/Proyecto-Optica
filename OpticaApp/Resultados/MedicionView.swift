@@ -117,9 +117,7 @@ struct MedicionView: View {
                 .tint(marca.color)
             }
             .sheet(isPresented: $pidiendoDatos) {
-                DatosClienteView(registro: sesion.registro) { nombre, identificacion, notas in
-                    guardar(nombre: nombre, identificacion: identificacion, notas: notas)
-                }
+                DatosMedicionView(sesion: sesion) { datos in guardar(datos) }
             }
             .alert("No se pudo guardar", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("Aceptar", role: .cancel) {}
@@ -194,11 +192,13 @@ struct MedicionView: View {
         return cliente.isEmpty ? sesion.registro.tipoSesion.nombre : "\(cliente) · \(sesion.registro.tipoSesion.nombre)"
     }
 
-    private func guardar(nombre: String, identificacion: String, notas: String) {
+    private func guardar(_ datos: DatosMedicion) {
         let limpio = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
-        sesion.registro.cliente = limpio(nombre)
-        sesion.registro.identificacion = limpio(identificacion).isEmpty ? nil : limpio(identificacion)
-        sesion.registro.notas = limpio(notas).isEmpty ? nil : limpio(notas)
+        sesion.registro.cliente = limpio(datos.nombre)
+        sesion.registro.identificacion = limpio(datos.identificacion).isEmpty ? nil : limpio(datos.identificacion)
+        sesion.registro.notas = limpio(datos.observaciones).isEmpty ? nil : limpio(datos.observaciones)
+        sesion.registro.pupilometro = datos.pupilometro.vacia ? nil : datos.pupilometro
+        sesion.adjuntos = datos.adjuntos
         do {
             try sesion.guardar(en: contexto)
         } catch {
@@ -217,58 +217,6 @@ private struct Etiqueta: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-/// Formulario al guardar: datos del cliente y notas de la medición.
-private struct DatosClienteView: View {
-    let alGuardar: (_ nombre: String, _ identificacion: String, _ notas: String) -> Void
-    @Environment(\.dismiss) private var cerrar
-    @State private var nombre: String
-    @State private var identificacion: String
-    @State private var notas: String
-
-    init(registro: RegistroMedicion,
-         alGuardar: @escaping (_ nombre: String, _ identificacion: String, _ notas: String) -> Void) {
-        self.alGuardar = alGuardar
-        _nombre = State(initialValue: registro.cliente)
-        _identificacion = State(initialValue: registro.identificacion ?? "")
-        _notas = State(initialValue: registro.notas ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Cliente") {
-                    TextField("Nombre", text: $nombre)
-                        .textContentType(.name)
-                    TextField("Identificación", text: $identificacion)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                }
-                Section {
-                    TextField("Pupilómetro, otra app, tipo de montura…", text: $notas, axis: .vertical)
-                        .lineLimit(4...10)
-                } header: {
-                    Text("Notas")
-                } footer: {
-                    Text("Se incluyen en la exportación CSV.")
-                }
-            }
-            .navigationTitle("Guardar medición")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { cerrar() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
-                        alGuardar(nombre, identificacion, notas)
-                        cerrar()
-                    }
-                }
-            }
-        }
     }
 }
 

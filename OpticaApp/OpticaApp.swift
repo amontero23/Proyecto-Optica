@@ -9,6 +9,6 @@ struct OpticaApp: App {
                 // Siempre en claro, aunque el iPad esté en modo oscuro.
                 .preferredColorScheme(.light)
         }
-        .modelContainer(for: MedicionGuardada.self)
+        .modelContainer(for: [MedicionGuardada.self, AdjuntoMedicion.self])
     }
 }

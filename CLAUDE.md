@@ -139,11 +139,16 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      otra presentación. «Repetir foto» abre `CapturaView`
      con `soloFoto` y sustituye esa foto con `SesionMedicion.repetirFoto` (se pierden sus ajustes manuales; al
      guardar se reescribe su JPEG).
-- `RegistroMedicion` guarda los datos de entrada: cliente, identificación y notas (las dos últimas opcionales
-  para leer JSON antiguos), el tipo de sesión, los parámetros y una `CapturaMedicion` por foto (marcas, focal,
-  mapa de profundidad y pose). No guarda los resultados, que siempre se recalculan. Se guarda como JSON dentro
-  de `MedicionGuardada`, junto con un JPEG por foto; nombre, identificación y notas se copian también como
-  campos de `MedicionGuardada` para la lista. Los campos nuevos de `MedicionGuardada` deben llevar valor por
+- `RegistroMedicion` guarda los datos de entrada: cliente, identificación, observaciones (`notas`; en la
+  interfaz «Observaciones» desde el 19-12-2026) y lectura del pupilómetro (`LecturaPupilometro`: DNP y altura de
+  lejos y cerca por ojo; las tres últimas opcionales para leer JSON antiguos), el tipo de sesión, los parámetros y
+  una `CapturaMedicion` por foto (marcas, focal, mapa de profundidad y pose). No guarda los resultados, que siempre
+  se recalculan. Se guarda como JSON dentro de `MedicionGuardada`, junto con un JPEG por foto; nombre,
+  identificación y observaciones se copian también como campos de `MedicionGuardada` para la lista.
+  Las fotos adjuntas (receta, montura, ticket…) son `AdjuntoMedicion` (JPEG de hasta 2048 px, relación en cascada
+  `MedicionGuardada.adjuntos`). En la sesión van como `AdjuntoSesion` y se sincronizan al guardar. Se editan en
+  `DatosMedicionView` (botón «Guardar»), junto con el cliente, el pupilómetro (comparado con la app: app −
+  pupilómetro) y las observaciones; se añaden desde la cámara o desde Fotos (`PhotosPicker`). Los campos nuevos de `MedicionGuardada` deben llevar valor por
   defecto para que SwiftData migre solo.
 - `MedicionesView` agrupa las sesiones por día y filtra por fecha (hoy, 7 días, mes, entre fechas) y por
   nombre o identificación (`.searchable` con `searchScopes`; en la identificación se ignoran puntos y guiones).

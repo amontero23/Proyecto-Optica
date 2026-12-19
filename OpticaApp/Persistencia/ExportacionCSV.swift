@@ -59,7 +59,7 @@ enum ExportacionCSV {
             Columna("Identificación") { $0.guardada.identificacion },
             Columna("Tipo de sesión") { $0.guardada.nombreTipoSesion },
             Columna("Tipo de lente") { $0.registro?.parametros.tipoLente.nombre ?? "" },
-            Columna("Notas") { $0.guardada.notas },
+            Columna("Observaciones") { $0.guardada.notas },
         ]
         c += par("DNP lejos") { $0.dnpLejos }
         c.append(Columna("Distancia pupilar total") { num($0.resultado?.distanciaTotal) })
@@ -79,6 +79,11 @@ enum ExportacionCSV {
             Columna("Curva (°)") { num($0.resultado?.curva) },
         ]
         c += par("Centro de rotación") { $0.centroRotacion }
+        c += pupilometro("DNP lejos", \.dnpLejos, total: true)
+        c += pupilometro("DNP cerca", \.dnpCerca, total: true)
+        c += pupilometro("Altura lejos", \.alturaLejos, total: false)
+        c += pupilometro("Altura cerca", \.alturaCerca, total: false)
+        c.append(Columna("Fotos adjuntas") { "\($0.guardada.adjuntos?.count ?? 0)" })
         for foto in TipoFoto.allCases { c += diagnostico(foto) }
         c += [
             Columna("Tipo de montura") { $0.registro?.parametros.tipoMontura.nombre ?? "" },
@@ -91,6 +96,16 @@ enum ExportacionCSV {
         ]
         return c
     }()
+
+    /// Lectura del pupilómetro: D, I y, en las DNP, el total.
+    private static func pupilometro(_ titulo: String, _ ruta: KeyPath<LecturaPupilometro, ParOjosOpcional>,
+                                    total: Bool) -> [Columna] {
+        let par = { (f: Fila) in f.registro?.pupilometro?[keyPath: ruta] }
+        var c = [Columna("Pupilómetro \(titulo) D") { num(par($0)?.derecho) },
+                 Columna("Pupilómetro \(titulo) I") { num(par($0)?.izquierdo) }]
+        if total { c.append(Columna("Pupilómetro \(titulo) total") { num(par($0)?.total) }) }
+        return c
+    }
 
     /// Dos columnas (D e I) para un valor por ojo.
     private static func par(_ titulo: String, _ valor: @escaping (ResultadoMedicion) -> ParOjos?) -> [Columna] {
