@@ -70,9 +70,10 @@ public enum ValidadorCaptura {
         return Geometria.grados(atan2(der.y - izq.y, der.x - izq.x))
     }
 
-    /// Lejos: el iPad está a unos 40–70 cm. Cerca: a distancia de lectura (25–50 cm).
+    /// Lejos: el iPad está a unos 40–70 cm. Cerca: a distancia de lectura, 40–50 cm (antes 25–50: dejaba tomar la
+    /// foto demasiado cerca; cambiado el 19-12-2026).
     public static func rangoDistanciaMM(_ foto: TipoFoto) -> ClosedRange<Double> {
-        foto == .lejos ? 350...700 : 250...500
+        foto == .lejos ? 350...700 : 400...500
     }
 
     /// En la foto de cerca el cliente baja la cabeza para leer, así que se tolera más inclinación.

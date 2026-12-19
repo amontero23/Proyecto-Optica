@@ -402,9 +402,12 @@ final class ValidadorCapturaTests: XCTestCase {
     }
 
     func testCercaToleraMenosDistanciaYMasInclinacion() {
-        let estado = EstadoCaptura(distanciaMM: 300, yawGrados: 0, pitchGrados: 20, intensidadLuz: 1000)
+        let estado = EstadoCaptura(distanciaMM: 450, yawGrados: 0, pitchGrados: 20, intensidadLuz: 1000)
         XCTAssertEqual(ValidadorCaptura.validar(estado, foto: .cerca), [])
-        XCTAssertEqual(ValidadorCaptura.validar(estado, foto: .lejos), [.muyCerca(300), .cabezaInclinada(20)])
+        XCTAssertEqual(ValidadorCaptura.validar(estado, foto: .lejos), [.cabezaInclinada(20)])
+        // La foto de cerca se toma a 40–50 cm.
+        let cerca = EstadoCaptura(distanciaMM: 320, yawGrados: 0, pitchGrados: 0, intensidadLuz: 1000)
+        XCTAssertEqual(ValidadorCaptura.validar(cerca, foto: .cerca), [.muyCerca(320)])
     }
 }
 
@@ -435,20 +438,6 @@ final class InclinacionYGuiaVozTests: XCTestCase {
         // En la de lejos solo se guía la inclinación.
         XCTAssertEqual(GuiaVoz.indicacion(avisos: [.muyLejos(800)], foto: .lejos, desalineado: true), .correcto)
         XCTAssertEqual(GuiaVoz.indicacion(avisos: [.cabezaInclinada(15)], foto: .lejos, desalineado: false), .inclinada)
-    }
-
-    func testTamanoDeLaCaraEnElOvalo() {
-        // Proporciones medidas en el vídeo de prueba: 0,5 cabe; 0,62 desborda.
-        XCTAssertEqual(TamanoCaraOvalo(separacionOjos: 60, anchoOvalo: 120), .correcta)
-        XCTAssertEqual(TamanoCaraOvalo(separacionOjos: 90, anchoOvalo: 145), .grande)
-        XCTAssertEqual(TamanoCaraOvalo(separacionOjos: 40, anchoOvalo: 120), .pequena)
-        XCTAssertNil(TamanoCaraOvalo(separacionOjos: 50, anchoOvalo: 0))
-        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .cerca, desalineado: true, tamanoCara: .grande), .aleje)
-        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .cerca, desalineado: false, tamanoCara: .pequena), .acerque)
-        XCTAssertEqual(GuiaVoz.indicacion(avisos: [.cabezaLadeada(4)], foto: .cerca, desalineado: false,
-                                          tamanoCara: .grande), .ladeada)
-        // En la de lejos el tamaño no se usa.
-        XCTAssertEqual(GuiaVoz.indicacion(avisos: [], foto: .lejos, desalineado: false, tamanoCara: .grande), .correcto)
     }
 
     func testGuiaVozEsperaRepiteYConfirma() {

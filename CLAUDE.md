@@ -89,10 +89,13 @@ La captura solo funciona en el iPad real, porque el simulador no tiene TrueDepth
      **Asistente de captura** (desde el 18-12-2026): con la cabeza inclinada hacia arriba o abajo
      (`cabezaInclinada`) o ladeada (`cabezaLadeada`, línea entre los ojos en pantalla a más de
      `ValidadorCaptura.maxRollGrados`) el botón se desactiva y la cuenta atrás se cancela (`AvisoCaptura.bloqueaCaptura`);
-     el giro y la distancia solo avisan. En la foto de cerca la guía es un óvalo (`ZonaGuia`): la cara debe
-     llenarlo sin desbordarlo (`TamanoCaraOvalo`: separación de los ojos en pantalla / ancho del óvalo entre 0,40 y
-     0,55, medido en el vídeo de prueba del 18-12-2026) y solo se pone verde cuando todo está bien, como el botón. La voz
-     (`VozAsistente`, es-MX, desactivable en Ajustes) habla al cliente de usted: en todas las fotos avisa de la
+     el giro y la distancia solo avisan. La foto de cerca se toma a 40–50 cm (`rangoDistanciaMM`, desde el
+     19-12-2026; antes 25–50 dejaba tomarla demasiado cerca). Su guía es un óvalo (`ZonaGuia`) del tamaño de una cara
+     (`anchoCaraMM`) a 45 cm, calculado con `CapturaController.escalaPantalla` (separación de los ojos en pantalla y
+     en 3D de ARKit): así coincide con el aviso de distancia de TrueDepth. Solo se pone verde cuando todo está bien,
+     como el botón. La voz
+     (`VozAsistente`, es-MX, desactivable en Ajustes, con «Probar la voz»; usa la categoría de audio `.playback`
+     para sonar aunque el iPad esté en silencio) habla al cliente de usted: en todas las fotos avisa de la
      inclinación y en la de cerca, además, de la distancia y del encuadre en el óvalo. Qué decir y cuándo lo decide
      `GuiaVoz` en `MedicionCore` (la indicación debe mantenerse 0,8 s, se repite cada 4 s y al corregirse dice «Muy
      bien, no se mueva»).

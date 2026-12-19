@@ -110,6 +110,10 @@ final class CapturaController: NSObject, ARSessionDelegate {
     private(set) var error: ErrorCaptura?
     /// Centros de los ojos en coordenadas de la vista AR (pantalla completa), para la guía de encuadre.
     private(set) var ojosEnPantalla: [CGPoint] = []
+    /// Escala de la vista previa: puntos de pantalla que ocupa 1 mm de la cara a 1 mm de distancia (focal en puntos).
+    /// Los puntos que ocupa un objeto son su tamaño en mm × esta escala / su distancia en mm. Sale de la separación
+    /// de los ojos en pantalla y en 3D (solo con la frontal), suavizada. nil hasta que se ve una cara.
+    private(set) var escalaPantalla: Double?
 
     /// Vista que muestra la sesión; se usa para proyectar los ojos tal como se ven en pantalla.
     @ObservationIgnored weak var vista: ARSCNView?
@@ -131,6 +135,7 @@ final class CapturaController: NSObject, ARSessionDelegate {
         avisos = [.sinCara]
         distanciaMM = nil
         ojosEnPantalla = []
+        escalaPantalla = nil
         error = nil
         ultimoFrameConProfundidad = nil
         sesionAR.delegate = self
@@ -244,10 +249,19 @@ final class CapturaController: NSObject, ARSessionDelegate {
         let g = GeometriaCabeza(cara: cara, camara: frame.camera)
         distanciaMM = g.distanciaMM
         if let vista {
-            ojosEnPantalla = [cara.rightEyeTransform, cara.leftEyeTransform].map { ojo in
-                let p = simd_mul(cara.transform, ojo).columns.3
+            let ojos3D = [cara.rightEyeTransform, cara.leftEyeTransform].map { simd_mul(cara.transform, $0).columns.3 }
+            ojosEnPantalla = ojos3D.map { p in
                 let s = vista.projectPoint(SCNVector3(p.x, p.y, p.z))
                 return CGPoint(x: CGFloat(s.x), y: CGFloat(s.y))
+            }
+            let separacionMM = Double(simd_distance(SIMD3(ojos3D[0].x, ojos3D[0].y, ojos3D[0].z),
+                                                    SIMD3(ojos3D[1].x, ojos3D[1].y, ojos3D[1].z))) * 1000
+            let separacionPt = Double(hypot(ojosEnPantalla[1].x - ojosEnPantalla[0].x,
+                                            ojosEnPantalla[1].y - ojosEnPantalla[0].y))
+            let profundidad = (g.profundidadOjosMM.derecho + g.profundidadOjosMM.izquierdo) / 2
+            if separacionMM > 40, separacionPt > 0, profundidad > 0 {
+                let escala = separacionPt * profundidad / separacionMM
+                escalaPantalla = escalaPantalla.map { 0.9 * $0 + 0.1 * escala } ?? escala
             }
         }
         avisos = ValidadorCaptura.validar(EstadoCaptura(

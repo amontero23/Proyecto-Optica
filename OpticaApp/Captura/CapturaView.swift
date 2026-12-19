@@ -37,13 +37,15 @@ struct CapturaView: View {
     @State private var guiaVoz = GuiaVoz()
     /// Copias del estado de la guía, calculado dentro del GeometryReader, para el temporizador de la voz.
     @State private var ojosEnGuia = false
-    @State private var tamanoCaraEnOvalo: TamanoCaraOvalo?
     @State private var orientacionValida = false
 
     static let segundosCuentaAtras = 3
     /// Número de la cuenta atrás en el que se enciende el flash: queda encendido hasta el disparo, así la cámara
     /// tiene tiempo de ajustar la exposición sin alargar la cuenta.
     static let cuentaEncendidoFlash = 2
+    /// Ancho de la cara que encierra el óvalo (pómulos más un pequeño margen) y alto/ancho del óvalo.
+    static let anchoCaraMM = 150.0
+    static let proporcionOvalo: CGFloat = 1.3
 
     private var pasos: [TipoFoto] { soloFoto.map { [$0] } ?? tipoSesion.fotos }
     private var fotoActual: TipoFoto { pasos[paso] }
@@ -58,9 +60,7 @@ struct CapturaView: View {
             // La vista AR ocupa toda la pantalla; la geometría excluye las zonas seguras.
             let origen = geo.frame(in: .global).origin
             let ojos = controlador.ojosEnPantalla.map { CGPoint(x: $0.x - origen.x, y: $0.y - origen.y) }
-            // En el óvalo, además de los ojos sobre la línea, la cara tiene que llenarlo sin desbordarlo.
-            let tamanoCara = Self.tamanoCara(ojos, en: guia)
-            let alineado = Self.ojosAlineados(ojos, en: guia) && (tamanoCara ?? .correcta) == .correcta
+            let alineado = Self.ojosAlineados(ojos, en: guia)
             // Con la cabeza inclinada o ladeada no se deja disparar (ni empezar la cuenta atrás).
             let habilitado = !procesando && !mostrandoTransicion && sinMontura == nil
                 && controlador.caraDetectada && orientacionCorrecta && !cabezaInclinada
@@ -107,7 +107,7 @@ struct CapturaView: View {
                     Spacer()
 
                     avisos(orientacionCorrecta: orientacionCorrecta,
-                           desalineado: controlador.caraDetectada && !alineado, tamanoCara: tamanoCara)
+                           desalineado: controlador.caraDetectada && !alineado, ovalo: guia.ovalo)
                         .padding(.horizontal, 90)   // no tapa los botones laterales
                 }
                 .padding()
@@ -148,7 +148,6 @@ struct CapturaView: View {
                 }
             }
             .onChange(of: alineado, initial: true) { ojosEnGuia = alineado }
-            .onChange(of: tamanoCara, initial: true) { tamanoCaraEnOvalo = tamanoCara }
             .onChange(of: orientacionCorrecta, initial: true) { orientacionValida = orientacionCorrecta }
         }
         // Si la cabeza se inclina durante la cuenta atrás, se cancela.
@@ -200,9 +199,14 @@ struct CapturaView: View {
     /// para la cara, con la línea de los ojos algo por encima del centro.
     private func zonaGuia(en tamano: CGSize, vertical: Bool) -> ZonaGuia {
         if fotoActual == .cerca {
-            // Tamaño provisional: ajustarlo en el iPad para que la cara lo llene a la distancia de lectura.
-            let ancho = min(tamano.width, tamano.height) * 0.62
-            let alto = min(ancho * 1.35, tamano.height * 0.7)
+            // Del tamaño de una cara a la distancia ideal (centro del rango de cerca), con la escala de la vista
+            // previa; así el óvalo y el aviso de distancia de TrueDepth coinciden. Sin escala, una proporción fija.
+            let rango = ValidadorCaptura.rangoDistanciaMM(.cerca)
+            let distanciaIdeal = (rango.lowerBound + rango.upperBound) / 2
+            let maximo = min(tamano.width * 0.9, tamano.height * 0.7 / Self.proporcionOvalo)
+            let ancho = min(controlador.escalaPantalla.map { CGFloat(Self.anchoCaraMM * $0 / distanciaIdeal) }
+                            ?? min(tamano.width, tamano.height) * 0.62, maximo)
+            let alto = ancho * Self.proporcionOvalo
             let rect = CGRect(x: (tamano.width - ancho) / 2, y: (tamano.height - alto) / 2, width: ancho, height: alto)
             return ZonaGuia(rect: rect, lineaOjosY: rect.minY + alto * 0.45, tolerancia: alto * 0.07, ovalo: true)
         }
@@ -219,13 +223,6 @@ struct CapturaView: View {
         }
     }
 
-    /// Tamaño de la cara en el óvalo según la separación de los ojos en pantalla; nil fuera del óvalo o sin ojos.
-    static func tamanoCara(_ ojos: [CGPoint], en zona: ZonaGuia) -> TamanoCaraOvalo? {
-        guard zona.ovalo, ojos.count == 2 else { return nil }
-        let separacion = hypot(ojos[1].x - ojos[0].x, ojos[1].y - ojos[0].y)
-        return TamanoCaraOvalo(separacionOjos: Double(separacion), anchoOvalo: Double(zona.rect.width))
-    }
-
     /// Cabeza inclinada hacia arriba/abajo o ladeada: bloquea la foto.
     private var cabezaInclinada: Bool {
         controlador.avisos.contains(where: \.bloqueaCaptura)
@@ -235,8 +232,7 @@ struct CapturaView: View {
     private func guiarConVoz() {
         let activa = vozActiva && orientacionValida && !procesando && !mostrandoTransicion && sinMontura == nil
         var indicacion = activa
-            ? GuiaVoz.indicacion(avisos: controlador.avisos, foto: fotoActual, desalineado: !ojosEnGuia,
-                                 tamanoCara: tamanoCaraEnOvalo)
+            ? GuiaVoz.indicacion(avisos: controlador.avisos, foto: fotoActual, desalineado: !ojosEnGuia)
             : nil
         // Durante la cuenta atrás solo se habla de lo que la cancela.
         if cuentaAtras != nil && indicacion != .ladeada && indicacion != .inclinada { indicacion = nil }
@@ -322,11 +318,14 @@ struct CapturaView: View {
     }
 
     @ViewBuilder
-    private func avisos(orientacionCorrecta: Bool, desalineado: Bool, tamanoCara: TamanoCaraOvalo?) -> some View {
+    private func avisos(orientacionCorrecta: Bool, desalineado: Bool, ovalo: Bool) -> some View {
         let textos = (orientacionCorrecta ? [] : ["Gira el iPad en vertical."])
             + controlador.avisos.map(\.mensaje)
             + (controlador.avisos.contains(.pocaLuz) && !flashActivo ? ["Puedes activar el flash."] : [])
-            + (orientacionCorrecta && desalineado ? [textoEncuadre(tamanoCara)] : [])
+            + (orientacionCorrecta && desalineado
+               ? [ovalo ? "Centra la cara del cliente en el óvalo, con los ojos sobre la línea."
+                        : "Centra los ojos del cliente sobre la línea de la guía."]
+               : [])
         if !textos.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(textos, id: \.self) { texto in
@@ -335,15 +334,6 @@ struct CapturaView: View {
             }
             .padding()
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        }
-    }
-
-    private func textoEncuadre(_ tamanoCara: TamanoCaraOvalo?) -> String {
-        switch tamanoCara {
-        case .grande: return "La cara no cabe en el óvalo: aleja un poco el iPad."
-        case .pequena: return "La cara es pequeña para el óvalo: acerca un poco el iPad."
-        case .correcta: return "Centra la cara del cliente en el óvalo, con los ojos sobre la línea."
-        case nil: return "Centra los ojos del cliente sobre la línea de la guía."
         }
     }
 

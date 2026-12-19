@@ -6,6 +6,7 @@ struct AjustesView: View {
     @AppStorage(Marca.claveAlmacen) private var marcaSeleccionada: Marca = .predeterminada
     @AppStorage(CapturaController.claveCamaraLejos) private var camaraLejos: CamaraCaptura = .trasera
     @AppStorage(VozAsistente.claveActiva) private var vozActiva = true
+    @State private var voz = VozAsistente()
     @Environment(\.dismiss) private var cerrar
 
     var body: some View {
@@ -42,6 +43,9 @@ struct AjustesView: View {
                         ForEach(CamaraCaptura.allCases, id: \.self) { Text($0.nombre).tag($0) }
                     }
                     Toggle("Indicaciones por voz", isOn: $vozActiva)
+                    Button("Probar la voz") {
+                        voz.decir("Así sonarán las indicaciones al cliente. Mantenga la cabeza recta.")
+                    }
                 } header: {
                     Text("Medición")
                 } footer: {
